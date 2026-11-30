@@ -143,7 +143,11 @@ button.battle-unit.hostile{cursor:crosshair}
 .formation-choices button{padding:5px 2px;background:#fff6df;border:1px solid #bfad86;border-radius:6px;font-size:.8125rem;font-weight:750}
 .formation-choices button[aria-pressed=true]{background:#315745;border-color:#315745;color:#fff3d4}
 .formation-picker p,.formation-picker small{font-size:.8125rem;margin:5px 0 0;color:#455544}
-.formation-picker small:empty{display:none}</style>
+.formation-picker small:empty{display:none}
+.solo-controls{margin-top:8px;padding:7px;background:#eee3c5;border:1px solid #d3c299;border-radius:8px}
+.solo-controls small{display:block;margin-top:5px;color:#455544;font-size:.8125rem}
+.unit-route .return-route polyline,.unit-route .return-route circle{stroke:#9cf0e5;stroke-width:.52}
+.unit-route .formation-home circle{fill:#173d3b80;stroke:#b5fcf1;stroke-width:.46;stroke-dasharray:.55 .35}</style>
 </head>
 <body>
 <header class="top"><div class="top-inner"><div class="brand"><span class="seal" aria-hidden="true">志</span><strong>三國小志</strong></div><div class="tools"><button id="help" type="button">玩法</button><button id="reset" type="button" hidden>重新開局</button></div></div></header>
@@ -200,7 +204,7 @@ button.battle-unit.hostile{cursor:crosshair}
       <li>選擇身分。每個身分都有專屬的籌糧、請援與守渡指令。</li>
       <li>籌糧與江東請援各最多兩道命令。江東信任達 60，可在第二波得到 4 隊援軍。達 35，可在第三波得到 2 隊。其後可與鮮卑、百越、羅馬和波斯分別締約。</li>
       <li>開戰時先暫停。拖曳框選，或按住 Shift 點選可增減部隊。觸控先點「框選」。用「儲存編隊」綁定編號，再按編號喚回。</li>
-      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中點選一支援軍可查看並下達技能。暫停時可先換陣或排入技能，恢復後才會執行。</li>
+      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li>
     </ol>
     <button class="large">回到戰場</button>
   </form>
@@ -404,6 +408,7 @@ function issueOrder(battle,id,mode,x,y){
   const unit=battle.units.find(item=>item.id===id);
   if(battle.result||!canOrder(unit)||!["move","guard"].includes(mode)||!isGround(x,y))return false;
   unit.march=null;
+  unit.solo=null;
   unit.pendingSkill=null;
   unit.focus=null;
   const end={x,y};
@@ -447,6 +452,7 @@ function issueFocus(battle,ids,targetId){
   const units=battle.units.filter(unit=>ids.has(unit.id)&&controllable(unit));
   for(const [index,unit] of units.entries()){
     unit.march=null;
+    unit.solo=units.length===1&&unit.assignment?{kind:"attack",until:battle.time+15}:null;
     unit.pendingSkill=null;
     breakStance(unit);
     unit.focus=target.id;
@@ -481,16 +487,18 @@ function issueUnitSkill(battle,id,targetId=null){
   if(!skill||battle.result||unit.pendingSkill||(unit.skillReady||0)>battle.time)return false;
   if(skill.reach&&!canTargetSkill(skill,battle.units.find(item=>item.id===targetId)))return false;
   unit.march=null;
+  unit.solo=unit.assignment?{kind:"skill"}:null;
   unit.pendingSkill={targetId,expires:battle.time+13};
   unit.path=[];
   unit.focus=null;
   unit.mode="skill";
   return true;
 }
-function cancelUnitSkill(unit){
+function cancelUnitSkill(unit,returnAfter=true){
   if(!unit?.pendingSkill)return false;
   unit.pendingSkill=null;
   unit.mode="guard";
+  if(returnAfter&&unit.solo?.kind==="skill")beginReturn(unit);
   return true;
 }
 function applyHit(battle,unit,target,base,kind){
@@ -516,7 +524,7 @@ function useQueuedSkill(battle,unit,elapsed){
     approachTarget(unit,target,elapsed,skill.reach,skill.pace||1);
     return;
   }
-  cancelUnitSkill(unit);
+  cancelUnitSkill(unit,false);
   unit.skillReady=battle.time+skill.cooldown;
   unit.skillPulse=battle.time+1;
   if(unit.arm==="legion")unit.shieldWall=battle.time+skill.duration;
@@ -608,6 +616,7 @@ function tickBattle(battle,elapsed){
     if(unit.march)continue;
     const hostile=isHostile(unit), arm=ARMS[unit.arm];
     const pace=unit.slow>battle.time ? .65 : 1;
+    if(tickSoloOrder(battle,unit,elapsed,pace))continue;
     if(unit.pendingSkill){useQueuedSkill(battle,unit,elapsed*pace);continue;}
     if(unit.boat||unit.mode==="moving"){
       const wasAboard=unit.boat;
@@ -765,11 +774,12 @@ function issueFormation(battle,units,mode,destination,type){
   const slots=planSlots(units,type,facing);
   const travel=routeFormation(center,destination,slots);
   if(!travel)return 0;
-  const march={slots,mode,requested:destination,anchor:{...travel.origin},route:travel.route.slice(),phase:"forming"};
+  const march={slots,mode,requested:destination,facing,anchor:{...travel.origin},route:travel.route.slice(),phase:"forming"};
   for(const slot of slots){
     const unit=units.find(member=>member.id===slot.id);
     const point=offsetPoint(march.anchor,slot);
     issueOrder(battle,unit.id,"move",point.x,point.y);
+    unit.assignment=march;
     unit.march=march;
     unit.mode="forming";
   }
@@ -779,25 +789,108 @@ function issueFormation(battle,units,mode,destination,type){
 function restyleFormation(battle,ids,type){
   const units=battle.units.filter(unit=>ids.has(unit.id)&&controllable(unit));
   if(units.length<2||battle.result)return 0;
-  const march=units[0].march;
-  if(march&&units.every(unit=>unit.march===march)){
+  const march=units[0].assignment;
+  if(march&&march.phase!=="settled"&&units.every(unit=>unit.assignment===march)){
     return issueFormation(battle,units,march.mode,march.requested,type);
   }
   return issueFormation(battle,units,"guard",centerOf(units),type);
 }
 function marchPath(unit){
+  if(unit.solo?.kind==="return")return landPath(unit,formationHome(unit));
   const march=unit.march;
   if(!march)return unit.path;
   const slot=march.slots.find(item=>item.id===unit.id);
   return [...unit.path,...march.route.map(point=>offsetPoint(point,slot))];
 }
+function formationHome(unit){
+  const slot=unit.assignment?.slots.find(item=>item.id===unit.id);
+  return slot?offsetPoint(unit.assignment.anchor,slot):null;
+}
+const groundPoint=point=>isGround(point.x,point.y);
+function landPath(start,end){
+  if(!end)return [];
+  if(lineFits(start,end,groundPoint))return [end];
+  const points=[start,{x:29,y:start.y},{x:29,y:end.y},end];
+  return points.slice(1).filter((point,index)=>distance(points[index],point)>.001);
+}
+function canReturnToFormation(unit){
+  const home=unit&&formationHome(unit);
+  return Boolean(home&&!unit.march&&(unit.solo||unit.mode==="moving"||distance(unit,home)>.1));
+}
+function beginReturn(unit){
+  if(!formationHome(unit))return false;
+  unit.march=null;
+  unit.pendingSkill=null;
+  unit.focus=null;
+  unit.path=[];
+  breakStance(unit);
+  unit.solo={kind:"return"};
+  unit.mode="returning";
+  return true;
+}
+function issueReturn(battle,id){
+  const unit=battle.units.find(item=>item.id===id);
+  return !battle.result&&canOrder(unit)&&canReturnToFormation(unit)&&beginReturn(unit);
+}
+function closeReturningSlot(battle,unit,elapsed,pace){
+  const home=formationHome(unit);
+  const next=landPath(unit,home)[0];
+  if(!next){unit.solo=null;unit.mode="guard";return;}
+  unit.path=[next];
+  nextWaypoint(unit,next,elapsed,pace);
+  unit.path=[];
+  if(distance(unit,home)>.001)return;
+  const assignment=unit.assignment;
+  unit.solo=null;
+  if(assignment.phase==="settled")unit.mode=assignment.mode==="guard"?"guard":"idle";
+  else{unit.march=assignment;unit.mode="forming";}
+  battle.events.push(`${ARMS[unit.arm].name}已回到原陣位。`);
+}
+function issueFlank(battle,id,destination){
+  const unit=battle.units.find(item=>item.id===id);
+  if(battle.result||!canOrder(unit)||!unit.assignment||!groundPoint(destination))return false;
+  const {anchor,facing,slots}=unit.assignment;
+  const lateral={x:-facing.y,y:facing.x};
+  const side=Math.sign((destination.x-anchor.x)*lateral.x+(destination.y-anchor.y)*lateral.y)||1;
+  const width=Math.max(6,...slots.map(slot=>Math.abs(slot.x*lateral.x+slot.y*lateral.y)+2));
+  const pivots=[width,Math.max(5,width-3),5].flatMap(offset=>[-2,2,-5].map(depth=>({
+    x:anchor.x+side*lateral.x*offset+depth*facing.x,
+    y:anchor.y+side*lateral.y*offset+depth*facing.y
+  })));
+  const pivot=pivots.find(point=>lineFits(unit,point,groundPoint)&&lineFits(point,destination,groundPoint));
+  if(!pivot)return false;
+  issueOrder(battle,id,"guard",destination.x,destination.y);
+  breakStance(unit);
+  if(distance(unit,destination)<.2)unit.mode="moving";
+  unit.solo={kind:"flank",until:null};
+  unit.orderMode="guard";
+  unit.path=[pivot,destination];
+  return true;
+}
+function tickSoloOrder(battle,unit,elapsed,pace){
+  const order=unit.solo;
+  if(!order)return false;
+  if(order.kind==="attack"&&(battle.time>=order.until||!battle.units.some(target=>target.id===unit.focus&&target.hp>0))){
+    beginReturn(unit);
+  }
+  if(order.kind==="flank"&&!unit.path.length){
+    order.until??=battle.time+2;
+    if(battle.time>=order.until)beginReturn(unit);
+  }
+  if(order.kind==="skill"&&!unit.pendingSkill&&
+    Math.max(unit.shieldWall||0,unit.brace||0,unit.ambush||0)<=battle.time)beginReturn(unit);
+  if(unit.solo?.kind!=="return")return false;
+  closeReturningSlot(battle,unit,elapsed,pace);
+  return true;
+}
 function tickFormations(battle,elapsed){
   battle.marches=battle.marches.filter(march=>{
-    const members=march.slots.flatMap(slot=>{
+    const reserved=march.slots.flatMap(slot=>{
       const unit=battle.units.find(item=>item.id===slot.id);
-      return canOrder(unit)&&unit.march===march?[{unit,slot}]:[];
+      return canOrder(unit)&&unit.assignment===march?[{unit,slot}]:[];
     });
-    if(!members.length)return false;
+    if(!reserved.length)return false;
+    const members=reserved.filter(({unit})=>unit.march===march);
     if(march.phase==="forming"){
       for(const {unit} of members){
         const point=unit.path[0];
@@ -809,12 +902,13 @@ function tickFormations(battle,elapsed){
     if(members.some(({unit})=>unit.hold>battle.time))return true;
     const target=march.route[0];
     const remaining=distance(march.anchor,target);
-    const slowest=Math.min(...members.map(({unit})=>ARMS[unit.arm].pace*(unit.slow>battle.time ? .65 : 1)));
+    const slowest=Math.min(...(members.length?members:reserved).map(({unit})=>ARMS[unit.arm].pace*(unit.slow>battle.time ? .65 : 1)));
     const ratio=remaining===0?1:Math.min(1,elapsed*slowest*.9/remaining);
     march.anchor.x+=(target.x-march.anchor.x)*ratio;
     march.anchor.y+=(target.y-march.anchor.y)*ratio;
     if(ratio===1)march.route.shift();
     const finished=!march.route.length;
+    if(finished)march.phase="settled";
     for(const {unit,slot} of members){
       Object.assign(unit,offsetPoint(march.anchor,slot));
       if(!finished)continue;
@@ -971,7 +1065,7 @@ function renderPlans(phase,selected){
 let battleTimer=null, isPaused=true, orderMode="move", mapFeedback="", battleNotice="";
 const mapPieces=new Map(), selectedUnits=new Set();
 const GROUP_COUNT=4;
-let groups=[], writingGroup=false, boxMode=false, pointerDrag=null, skipMapClick=false, skillAim=null;
+let groups=[], writingGroup=false, boxMode=false, pointerDrag=null, skipMapClick=false, skillAim=null, soloAim=null;
 let groupFormations=[], activeGroup=null, draftFormation="shield";
 const BATTLE_TICK=.1;
 function beginBattleView(){
@@ -985,6 +1079,7 @@ function beginBattleView(){
   writingGroup=false;
   boxMode=false;
   skillAim=null;
+  soloAim=null;
   clearSelectionBox();
   orderMode="move";
   mapFeedback="";
@@ -1022,6 +1117,7 @@ function updateBattle(){
   const valid=new Set(battle.units.filter(controllable).map(unit=>unit.id));
   for(const list of [selectedUnits,...groups])for(const id of list)if(!valid.has(id))list.delete(id);
   if(skillAim&&!valid.has(skillAim))skillAim=null;
+  if(soloAim&&!valid.has(soloAim.id))soloAim=null;
   if(!selectedUnits.size)writingGroup=false;
   updateBattleView();
 }
@@ -1067,6 +1163,14 @@ function renderBattle(selected){
         ${Object.entries(POSTS).map(([id,post])=>`<button type="button" data-action="post" data-id="${id}">${post.name}</button>`).join("")}
       </div>
       <div class="squad-roster" id="squad-roster" role="group" aria-label="隊內部隊" hidden></div>
+      <div class="solo-controls" id="solo-controls" role="group" aria-label="單兵命令" hidden>
+        <div class="formation-choices">
+          <button type="button" data-action="solo-attack" aria-pressed="false">單獨出擊</button>
+          <button type="button" data-action="solo-flank" aria-pressed="false">單獨繞翼</button>
+          <button type="button" data-action="solo-return">歸隊</button>
+        </div>
+        <small id="solo-status" aria-live="polite"></small>
+      </div>
       <section class="unit-ability" id="unit-ability" aria-label="部隊技能" hidden>
         <div><b id="unit-skill-name"></b><small id="unit-skill-kind"></small></div>
         <p id="unit-skill-hint"></p>
@@ -1091,6 +1195,7 @@ function selectSquad(id,add){
   const unit=state.battle.units.find(item=>item.id===id);
   if(!canOrder(unit))return;
   skillAim=null;
+  soloAim=null;
   activeGroup=null;
   if(!add)selectedUnits.clear();
   if(add&&selectedUnits.has(id))selectedUnits.delete(id);
@@ -1144,6 +1249,19 @@ function renderUnitControls(selection,battle){
     setText("formation-status",march?(isPaused?"已排定 · 等待繼續戰鬥":march.phase==="forming"?"集合中":"整隊行進中"):selection.every(unit=>unit.mode==="guard")?"現地布防":"");
   }
   const unit=selection.length===1?selection[0]:null;
+  $("solo-controls").hidden=!unit?.assignment;
+  if(unit?.assignment){
+    const kind=unit.solo?.kind;
+    const label={attack:"出擊中",flank:"繞翼中",skill:"執行技能",return:"歸隊中"}[kind];
+    const pending={attack:"已排定出擊",flank:"已排定繞翼",skill:"技能已排定",return:"已排定歸隊"}[kind];
+    const text=label?(isPaused?pending:label)+" · 原陣位保留":
+      canReturnToFormation(unit)?"已離陣 · 原陣位保留":unit.march?"跟隨原隊伍":"原陣位";
+    setText("solo-status",text);
+    $("solo-controls").querySelector("[data-action=solo-return]").disabled=!canReturnToFormation(unit)||kind==="return";
+    for(const button of $("solo-controls").querySelectorAll("[aria-pressed]")){
+      button.setAttribute("aria-pressed",String(button.dataset.action==="solo-"+soloAim?.kind));
+    }
+  }
   const skill=unit&&unitSkill(unit);
   $("unit-ability").hidden=!skill;
   if(!skill)return;
@@ -1159,6 +1277,15 @@ function renderUnitControls(selection,battle){
   setText("unit-skill-state",unit.pendingSkill?(isPaused?"已排定 · 等待繼續戰鬥":"已排定 · 等待執行"):aiming?"點地圖上的敵軍。":effect?`效果 ${effect} 秒 · 冷卻 ${cooldown} 秒`:cooldown?`冷卻 ${cooldown} 秒`:"技能可用");
 }
 function orderSquads(x,y,position){
+  if(soloAim?.kind==="flank"){
+    if(issueFlank(state.battle,soloAim.id,{x,y})){
+      soloAim=null;
+      mapFeedback=`已排定繞翼，抵達後短暫布防再歸隊。${isPaused?"繼續戰鬥後執行。":""}`;
+    }else mapFeedback="側翼沒有可通行的路線。請在原陣型的同側選開闊陸地。";
+    updateBattleView();
+    return;
+  }
+  if(soloAim?.kind==="attack"){mapFeedback="請點選要出擊的敵軍。";updateBattleView();return;}
   skillAim=null;
   const type=formationChoice();
   const ordered=orderMode==="focus"?0:issueGroupOrder(state.battle,selectedUnits,orderMode,x,y,type);
@@ -1171,9 +1298,11 @@ function orderSquads(x,y,position){
   updateBattleView();
 }
 function focusEnemy(id){
+  const unit=selectedFighter();
   const ordered=issueFocus(state.battle,selectedUnits,id);
   const target=state.battle.units.find(unit=>unit.id===id);
-  mapFeedback=ordered?`已令 ${ordered} 支部隊集火${ARMS[target.arm].name}。${isPaused?"繼續戰鬥後執行。":""}`:"先選取我軍，再指定敵軍。";
+  if(ordered)soloAim=null;
+  mapFeedback=ordered?`${unit?.assignment?`已排定出擊 ${ARMS[target.arm].name}，完成後歸隊。`:`已令 ${ordered} 支部隊集火${ARMS[target.arm].name}。`}${isPaused?"繼續戰鬥後執行。":""}`:"先選取我軍，再指定敵軍。";
   updateBattleView();
 }
 function useGroup(index,write=writingGroup){
@@ -1188,6 +1317,7 @@ function useGroup(index,write=writingGroup){
     if(!groups[index]?.size)return;
     selectedUnits.clear();
     skillAim=null;
+    soloAim=null;
     activeGroup=index;
     for(const id of groups[index])selectedUnits.add(id);
     mapFeedback=`已選取第 ${index+1} 隊，共 ${selectedUnits.size} 支部隊。`;
@@ -1237,7 +1367,8 @@ function updateBattleView(){
     button.disabled=!selection.length;
     button.setAttribute("aria-pressed",String(button.dataset.mapMode===orderMode));
   }
-  for(const button of $("command").querySelectorAll("[data-action='post']"))button.disabled=!selection.length||orderMode==="focus";
+  for(const button of $("command").querySelectorAll("[data-action='post']"))button.disabled=!selection.length||
+    soloAim?.kind==="attack"||(orderMode==="focus"&&soloAim?.kind!=="flank");
   const save=$("command").querySelector("[data-action='group-save']");
   save.disabled=!selection.length;
   if(save.textContent!==(writingGroup?"選擇編號":"儲存編隊"))save.textContent=writingGroup?"選擇編號":"儲存編隊";
@@ -1295,13 +1426,15 @@ function renderPieces(battle){
     const active=unit.skillPulse>battle.time||unit.shieldWall>battle.time||unit.brace>battle.time||unit.ambush>battle.time;
     piece.className=`battle-unit ${unit.side} ${unit.arm} stance-${unit.stance}${hostile?" hostile":""}${targets.has(unit.id)?" focus-target":""}${selectedUnits.has(unit.id)?" chosen":""}${unit.boat?" boat":""}${unit.attack>battle.time?" striking":""}${unit.hit>battle.time?" hit":""}${unit.hold>battle.time?" stunned":""}${unit.mode==="guard"&&interactive?" defending":""}${active?" unit-skill-active":""}`;
     piece.querySelector("b").textContent=unit.boat?"舟":ARMS[unit.arm].mark;
-    piece.querySelector(".unit-effect").textContent=unit.counterHit>battle.time?"克":unit.pendingSkill?"令":active?unitSkill(unit)?.mark||"":"";
+    piece.querySelector(".unit-effect").textContent=unit.counterHit>battle.time?"克":unit.pendingSkill?"令":active?unitSkill(unit)?.mark||"":unit.solo?.kind==="return"?"歸":"";
   }
   for(const [id,piece] of mapPieces)if(!live.has(id)){piece.remove();mapPieces.delete(id);}
   const route=$("unit-route");
   const routes=[];
   for(const unit of battle.units){
     if(!selectedUnits.has(unit.id)||!controllable(unit))continue;
+    const home=formationHome(unit);
+    if(home&&canReturnToFormation(unit))routes.push(`<g class="formation-home"><circle cx="${home.x}" cy="${home.y}" r="1.25"/></g>`);
     const skillTarget=unit.pendingSkill?.targetId;
     const focus=battle.units.find(target=>target.id===(skillTarget||unit.focus)&&target.hp>0);
     const path=focus?[focus]:marchPath(unit);
@@ -1309,7 +1442,8 @@ function renderPieces(battle){
     const points=[unit,...path].map(point=>`${point.x},${point.y}`).join(" ");
     const last=path.at(-1);
     const guard=unit.march?unit.march.mode==="guard":unit.orderMode==="guard";
-    routes.push(`<g class="${skillTarget?"skill-route":focus?"focus-route":guard?"guard-route":""}"><polyline points="${points}"/><circle cx="${last.x}" cy="${last.y}" r=".8"/></g>`);
+    const style=unit.solo?.kind==="return"?"return-route":skillTarget?"skill-route":focus?"focus-route":guard?"guard-route":"";
+    routes.push(`<g class="${style}"><polyline points="${points}"/><circle cx="${last.x}" cy="${last.y}" r=".8"/></g>`);
   }
   route.toggleAttribute("hidden",!routes.length);
   route.innerHTML=routes.join("");
@@ -1326,12 +1460,13 @@ function battleMapClick(event){
   const foe=event.target.closest("[data-foe]");
   if(foe){
     if(skillAim)queueFieldSkill(skillAim,foe.dataset.foe);
-    else if(orderMode==="focus")focusEnemy(foe.dataset.foe);
+    else if(soloAim?.kind==="attack"||orderMode==="focus")focusEnemy(foe.dataset.foe);
     else{mapFeedback="選「集火」，再點這支敵軍下令。";updateBattleView();}
     return;
   }
   if(event.target.closest("#box-mode")){
     skillAim=null;
+    soloAim=null;
     boxMode=!boxMode;
     mapFeedback=boxMode?"拖曳地圖框選。再次點「框選」可返回地面下令。":"框選模式已關閉。";
     updateBattleView();
@@ -1340,6 +1475,7 @@ function battleMapClick(event){
   const mode=event.target.closest("[data-map-mode]");
   if(mode){
     skillAim=null;
+    soloAim=null;
     orderMode=mode.dataset.mapMode;
     boxMode=false;
     mapFeedback=orderMode==="focus"?"點選要集火的敵軍。":orderMode==="guard"?"點南岸布防。抵達後會固守，降低所受傷害。":"點南岸指定移動位置。";
@@ -1390,6 +1526,7 @@ mapElement.addEventListener("pointerup",event=>{
   clearSelectionBox();
   if(!drag.dragged)return;
   skillAim=null;
+  soloAim=null;
   activeGroup=null;
   if(!drag.add)selectedUnits.clear();
   const left=Math.min(drag.clientX,event.clientX), right=Math.max(drag.clientX,event.clientX);
@@ -1435,9 +1572,25 @@ function battleCommand(action,id){
     if(!$("unit-ability").hidden&&!$("unit-skill-action").disabled)$("unit-skill-action").focus();
     else mapPieces.get(id)?.focus();
     return;
+  }else if(action==="solo-attack"||action==="solo-flank"){
+    const unit=selectedFighter();
+    if(!unit?.assignment)return;
+    const kind=action==="solo-attack"?"attack":"flank";
+    skillAim=null;
+    soloAim=soloAim?.kind===kind?null:{id:unit.id,kind};
+    boxMode=false;
+    mapFeedback=!soloAim?"已取消指定單兵命令。":kind==="attack"?"點選敵軍。目標撤出或出擊逾時後，這支部隊會自動歸隊。":"點選側翼陸地。部隊抵達後會短暫布防，再回原陣位。";
+  }else if(action==="solo-return"){
+    const unit=selectedFighter();
+    if(unit&&issueReturn(state.battle,unit.id)){
+      skillAim=null;
+      soloAim=null;
+      mapFeedback=isPaused?"已排定歸隊。繼續戰鬥後回到原陣位。":"部隊正返回原陣位。";
+    }
   }else if(action==="unit-skill"){
     const unit=selectedFighter(), skill=unit&&unitSkill(unit);
     if(!skill)return;
+    soloAim=null;
     if(skill.reach){
       skillAim=unit.id;
       boxMode=false;
@@ -1468,6 +1621,7 @@ document.addEventListener("keydown",event=>{
   }
   if(event.key==="Escape"){
     if(skillAim){skillAim=null;mapFeedback="已取消指定技能目標。";}
+    else if(soloAim){soloAim=null;mapFeedback="已取消指定單兵命令。";}
     else{selectedUnits.clear();activeGroup=null;writingGroup=false;boxMode=false;clearSelectionBox();mapFeedback="已取消選取。";}
     updateBattleView();
   }
