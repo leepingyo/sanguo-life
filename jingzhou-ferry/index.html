@@ -139,6 +139,7 @@ button.battle-unit.hostile{cursor:crosshair}
 .pact-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 1px 7px;font-size:.8125rem;color:#5b5140}
 .pact-head h3{font:900 20px var(--serif);margin:0}
 .pact-card.xianbei .pact-head h3{color:#614773}
+.pact-card.wuhuan .pact-head h3{color:#324f66}
 .pact-card.baiyue .pact-head h3{color:#73541c}
 .pact-card.rome .pact-head h3{color:#7c373a}
 .pact-card.persia .pact-head h3{color:#374c77}
@@ -149,7 +150,7 @@ button.battle-unit.hostile{cursor:crosshair}
 .pact-card .action[aria-pressed=true]:disabled{opacity:1}
 .pact-card .action .action-copy span{font-size:.8125rem}
 .battle-unit.stance-neutral{filter:grayscale(.7) drop-shadow(0 2px 1px #0f2c22b0);opacity:.86}
-.battle-unit.xianbei.stance-ally,.battle-unit.baiyue.stance-ally{--trim:#c6e79b;--bar:#b6de6e}
+.battle-unit.xianbei.stance-ally,.battle-unit.baiyue.stance-ally,.battle-unit.wuhuan.stance-ally{--trim:#c6e79b;--bar:#b6de6e}
 .squad-roster{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .squad-roster button{border:1px solid #bfad86;background:#fff7e1;border-radius:6px;padding:4px 7px;font-weight:730;font-size:.8125rem;text-align:left}
 .squad-roster button:hover{background:#f4d491}
@@ -353,7 +354,7 @@ const DIPLOMACY = [
   {id:"persianEnvoy",role:"persian",icon:"商",name:"引介波斯商隊",detail:"支付 7 錢安排商隊，江東信任提高 24。",cost:{silver:7},gain:{trust:24}},
   {id:"grainPact",icon:"糧",name:"許以軍糧",detail:"撥出 16 糧，江東信任提高 30。",cost:{grain:16},gain:{trust:30}},
   {id:"trade",icon:"約",name:"締結通商約",detail:"花費 10 錢，江東信任提高 25。",cost:{silver:10},gain:{trust:25}},
-  {id:"scout",icon:"舟",name:"共享北軍水路情報",detail:"江東信任提高 12，首波額外獲得 2 戰力。",cost:{},gain:{trust:12,scout:2}},
+  {id:"scout",icon:"舟",name:"共享北軍水路情報",detail:"江東信任提高 12，首波額外獲得 2 戰力，並備妥與烏丸結盟的情報。",cost:{},gain:{trust:12,scout:2}},
   {id:"generalPact",role:"general",icon:"旗",name:"派斥候護送吳使",detail:"動用 6 糧，江東信任提高 23。",cost:{grain:6},gain:{trust:23}},
   {id:"adviserPact",role:"adviser",icon:"羽",name:"親赴江東陳說利害",detail:"江東信任提高 28。",cost:{},gain:{trust:28}},
   {id:"lordPact",role:"lord",icon:"印",name:"以君主之名立約",detail:"撥出 7 糧，江東信任提高 31。",cost:{grain:7},gain:{trust:31}}
@@ -412,6 +413,18 @@ function unitSkill(unit){
   return controllable(unit)&&unit.side!=="home"?UNIT_SKILLS[unit.arm]:null;
 }
 function matchup(attackKind,target){return MATCHUPS[attackKind]?.[ARMS[target.arm].kind]||1;}
+const WUHUAN={
+  side:"wuhuan",name:"烏丸",direction:"東北丘徑",force:"騎隊",wave:3,at:61,arm:"wuhuanRider",
+  entry:[{x:71,y:17},{x:76,y:15,arm:"wuhuanBow"}],
+  route:[{x:61,y:22},{x:48,y:25},{x:35,y:29},POSTS.ferry],
+  rally:[{x:33,y:27},{x:28,y:31}],watch:[{x:61,y:19},{x:67,y:23}],
+  terms:{
+    ally:{name:"共巡丘徑",cost:{grain:9},note:"先在江東請援時選「共享北軍水路情報」，再交付 9 糧。烏丸派出騎兵與騎射手各 1 隊。",
+      requirement:state=>state.scout<2?"須先共享北軍水路情報":""},
+    neutral:{name:"互市停戰",cost:{grain:6},note:"交付 6 糧開設互市，烏丸留在東北丘徑觀望。"},
+    enemy:{name:"拒絕議約",cost:{},note:"烏丸將從東北丘徑進攻渡口。"}
+  }
+};
 const RAIDS = [
   {side:"baiyue",name:"百越",direction:"南山徑",force:"山兵",wave:2,at:32,arm:"raider",entry:[{x:15,y:65},{x:22,y:65}],
     route:[{x:20,y:56},{x:24,y:49},POSTS.ferry],rally:[{x:19,y:52},{x:28,y:55}],watch:[{x:12,y:60},{x:21,y:60}],
@@ -427,7 +440,8 @@ const RAIDS = [
       ally:{name:"購馬結盟",cost:{silver:12,grain:4},note:"支付 12 錢購馬、4 糧供應馬隊。"},
       neutral:{name:"贈幣停戰",cost:{silver:6},note:"支付 6 錢，鮮卑同意留駐北山口。"},
       enemy:{name:"拒絕議約",cost:{},note:"鮮卑將從北山口進攻渡口。"}
-    }}
+    }},
+  WUHUAN
 ];
 const ENVOYS = [
   {side:"rome",name:"羅馬",direction:"江陵古道",force:"軍團步兵",wave:2,at:34,arm:"legion",defaultStance:"absent",
@@ -445,14 +459,9 @@ const ENVOYS = [
       absent:{name:"本局不請兵",cost:{},note:"使節離營，波斯騎兵不會進場。"}
     }}
 ];
-const WUHUAN={
-  side:"wuhuan",name:"烏丸",direction:"東北丘徑",force:"騎隊",wave:3,at:61,arm:"wuhuanRider",fixedStance:"enemy",
-  entry:[{x:71,y:17},{x:76,y:15,arm:"wuhuanBow"}],
-  route:[{x:61,y:22},{x:48,y:25},{x:35,y:29},POSTS.ferry]
-};
-const FACTIONS=[...RAIDS,...ENVOYS,WUHUAN];
+const FACTIONS=[...RAIDS,...ENVOYS];
 const STANCES={ally:"盟軍",neutral:"中立",enemy:"敵軍",absent:"未出兵"};
-function pactStance(pacts,faction){return faction.fixedStance||pacts[faction.side]||faction.defaultStance||"enemy";}
+function pactStance(pacts,faction){return pacts[faction.side]||faction.defaultStance||"enemy";}
 function findTerm(state,side,stance){
   const faction=FACTIONS.find(entry=>entry.side===side);
   const term=faction?.terms&&Object.hasOwn(faction.terms,stance)&&faction.terms[stance];
@@ -1629,7 +1638,7 @@ const RECOVERY = [
 const STAT_NAMES={grain:"糧",silver:"錢",troops:"隊守軍",trust:"信任",wall:"防線",scout:"首波戰力"};
 function start(role){
   const {grain,silver,troops,trust,wall}=ROLES[role];
-  return {role,phase:"supply",grain,silver,troops,trust,wall,scout:0,used:[],requisitioned:false,pacts:{baiyue:null,xianbei:null,rome:null,persia:null},wave:0,aid:{wave:null,size:0},result:null,ending:null,log:[`你以${ROLES[role].name}${ROLES[role].character}的身分接下守渡之任。`]};
+  return {role,phase:"supply",grain,silver,troops,trust,wall,scout:0,used:[],requisitioned:false,pacts:{baiyue:null,xianbei:null,wuhuan:null,rome:null,persia:null},wave:0,aid:{wave:null,size:0},result:null,ending:null,log:[`你以${ROLES[role].name}${ROLES[role].character}的身分接下守渡之任。`]};
 }
 function canPay(state,cost){return Object.entries(cost).every(([key,value])=>state[key]>=value);}
 function available(list,role){return list.filter(item=>!item.role||item.role===role);}
@@ -1747,7 +1756,7 @@ function renderMap(phase){
     button.setAttribute("aria-pressed",String(id===place));
     button.classList.toggle("hot",(phase==="supply"&&id==="farm")||(phase==="diplomacy"&&id==="ally")||(battle&&id==="ferry"));
   }
-  const instructions={select:"點選地圖標記查看各處戰況。",supply:"南岸糧倉在等候你的調度。",diplomacy:"使節沿江東水路出發。",frontier:"鮮卑位於北山口，百越由南山徑進出。烏丸敵軍在東北丘徑集結。",western:"羅馬軍團可自江陵古道入境，波斯馬隊可取道西南商路。",recovery:"北軍退去，糧船可以重新靠岸。",ending:result==="won"?"渡口仍在我軍手中。":"北軍占領渡口，守軍已撤回江陵。"};
+  const instructions={select:"點選地圖標記查看各處戰況。",supply:"南岸糧倉在等候你的調度。",diplomacy:"使節沿江東水路出發。",frontier:"鮮卑位於北山口，百越由南山徑進出，烏丸使者在東北丘徑等候議約。",western:"羅馬軍團可自江陵古道入境，波斯馬隊可取道西南商路。",recovery:"北軍退去，糧船可以重新靠岸。",ending:result==="won"?"渡口仍在我軍手中。":"北軍占領渡口，守軍已撤回江陵。"};
   $("map-note").textContent=place?PLACES[place]:instructions[phase];
   function pawn(id,show,x,y){
     const element=$(id);
