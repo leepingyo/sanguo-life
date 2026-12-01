@@ -36,7 +36,7 @@
 .map-heading h2{margin:0;font:850 1.09rem var(--serif);color:#274239}
 .map-heading span{font-size:.79rem;color:#52604d}
 .battle-toolbar{display:grid;gap:6px;margin:0 0 8px}
-.battle-pause{display:block;width:100%;min-height:48px;background:#1a332b;color:#fff3d4;border:1px solid #94703e;border-radius:8px;padding:7px 12px;font-weight:900;font-size:1.1rem;box-shadow:0 2px 4px #18372e4d}
+.battle-pause{display:block;width:100%;min-height:48px;scroll-margin-top:8px;background:#1a332b;color:#fff3d4;border:1px solid #94703e;border-radius:8px;padding:7px 12px;font-weight:900;font-size:1.1rem;box-shadow:0 2px 4px #18372e4d}
 .battle-pause[aria-pressed=true]{background:#f5ca78;color:#20392e}
 .map-orders{display:flex;flex-wrap:wrap;gap:3px;border:1px solid #d0ad68;background:#20372e;border-radius:7px;padding:3px}
 .map-orders button{flex:1;border:1px solid transparent;background:none;border-radius:4px;color:#fff2d3;padding:3px 8px;min-height:32px;font-weight:750;font-size:.8125rem;white-space:nowrap}
@@ -193,6 +193,7 @@ button.battle-unit.hostile{cursor:crosshair}
 .map-route-label.rome .map-legend-key{background:#743638}
 .map-route-label.persia .map-legend-key{background:#394d74}
 .map-frame>.map-note{position:static;width:auto;max-width:none;margin:7px 0 0;background:#f1e6ca;color:#374d40;border:1px solid #c9b693;min-height:34px;padding:6px 8px;font-size:.8rem}
+.map .key-covered:not(:focus-visible){opacity:0;pointer-events:none}
 .quick-posts .city-order{border-color:#a6885c;background:#f2e4c8}
 .city-outcome [data-owner=ally]{background:#e4edce}
 .city-outcome [data-owner=enemy]{background:#f6d3c7;color:#742e2a}
@@ -1541,6 +1542,16 @@ function renderMapLegend(battle){
     entry.setAttribute("aria-pressed",String(map.querySelector(entry.dataset.mapRef)?.dataset.place===place));
   }
 }
+function separateMapKeys(){
+  const map=$("map");
+  const occupied=[...mapPieces.values()].map(piece=>piece.querySelector(".unit-token").getBoundingClientRect());
+  const keys=[...map.querySelectorAll(".town-map,[data-post]:not([hidden]),[data-raid-marker]:not([hidden])")];
+  const covered=keys.map(marker=>{
+    const box=marker.getBoundingClientRect();
+    return occupied.some(unit=>box.left<unit.right+2&&box.right>unit.left-2&&box.top<unit.bottom+2&&box.bottom>unit.top-2);
+  });
+  for(let i=0;i<keys.length;i++)keys[i].classList.toggle("key-covered",covered[i]);
+}
 function renderCityMarkers(battle){
   for(const marker of $("map").querySelectorAll(".town-map")){
     const id=marker.dataset.place, city=CITIES[id];
@@ -1549,6 +1560,7 @@ function renderCityMarkers(battle){
     else delete marker.dataset.post;
   }
   paintCityMarkers(state?.battle);
+  if(!battle)for(const marker of $("map").querySelectorAll(".key-covered"))marker.classList.remove("key-covered");
 }
 function beginBattleView(){
   stopBattleClock();
@@ -1901,6 +1913,7 @@ function updateBattleView(){
   const values={grain:battle.grain,silver:battle.silver,troops:battle.units.filter(controllable).reduce((total,item)=>total+item.strength,0),trust:state.trust,wall:Math.ceil(battle.wall/16)};
   for(const [key] of STATS)setText("stat-"+key,values[key]);
   renderPieces(battle);
+  separateMapKeys();
   renderCityBattle(battle,selection);
   renderCommandQueue(battle);
 }
