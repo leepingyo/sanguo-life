@@ -176,7 +176,16 @@ button.battle-unit.hostile{cursor:crosshair}
 .queue-route polyline{stroke:#c5fff0;stroke-width:.48;stroke-dasharray:.65 .45}
 .queue-route .running polyline{stroke:#fff08b;stroke-dasharray:none}
 .queue-route circle{fill:#28564c;stroke:#d5ffea;stroke-width:.35}
-.queue-route text{fill:#fff5d5;font:800 2.05px var(--sans);text-anchor:middle;dominant-baseline:central;pointer-events:none}</style>
+.queue-route text{fill:#fff5d5;font:800 2.05px var(--sans);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.map[data-phase=battle]>.town-map{display:grid;z-index:3}
+.marker.town-map strong{background:#fff1d1;border-color:#98724d}
+.marker.town-map:hover strong,.marker.town-map[aria-pressed=true] strong{background:#f7cb74}
+.town-sprite{position:relative;display:block;width:30px;height:25px;border-radius:7px;background:#f4deb2;border:1px solid #80543e;box-shadow:0 2px 4px #22362e8c}
+.town-sprite::before{content:"";position:absolute;left:4px;right:4px;top:4px;height:10px;background:#813f32;clip-path:polygon(0 100%,50% 2%,100% 100%)}
+.town-sprite i{position:absolute;left:8px;right:8px;top:13px;height:8px;background:#b67446;border:1px solid #744c3a;border-radius:2px}
+.town-sprite i::before{content:"";position:absolute;left:3px;right:3px;bottom:0;height:5px;background:#573b30;border-radius:4px 4px 0 0}
+.quick-posts .city-order{border-color:#a6885c;background:#f2e4c8}
+@media(max-width:740px){.town-sprite{transform:scale(.82);transform-origin:bottom center}.marker.town-map{gap:1px}}</style>
 </head>
 <body>
 <header class="top"><div class="top-inner"><div class="brand"><span class="seal" aria-hidden="true">志</span><strong>三國小志</strong></div><div class="tools"><button id="help" type="button">玩法</button><button id="reset" type="button" hidden>重新開局</button></div></div></header>
@@ -282,10 +291,18 @@ const WAVES = [
   {at:28, grain:6, name:"側翼輕舟", warning:"北軍輕舟從南灘登岸，也有一隊走棧橋。", groups:["flank","flank","flank","bridge"]},
   {at:52, grain:8, name:"北軍總攻", warning:"北軍從棧橋、南灘兩路進攻。", groups:["bridge","flank","bridge","flank","bridge"]}
 ];
+const CITIES = {
+  city:{name:"江陵城",x:25,y:23,markerY:28,note:"江陵城是守軍後方，也是撤離百姓的收容地。"},
+  yiling:{name:"夷陵城",x:14,y:28,note:"夷陵城扼守西側山道。戰前可派駐守備，為渡口增兵並加固防線。",
+    supply:{id:"yilingGarrison",icon:"城",name:"夷陵整備",detail:"花費 8 錢，增援 1 隊並提高 1 點防線。",cost:{silver:8},gain:{troops:1,wall:1}}},
+  gongan:{name:"公安城",x:29,y:57,note:"公安城靠近南岸糧道。戰前可調運軍糧，戰時可布防看守南路。",
+    supply:{id:"gonganGrain",icon:"糧",name:"公安調糧",detail:"花費 6 錢，從公安調入 15 糧。",cost:{silver:6},gain:{grain:15}}}
+};
 const POSTS = {
   bridge:{x:36,y:35,name:"棧橋橋頭"},
   flank:{x:35,y:48,name:"南灘"},
-  ferry:{x:29,y:40,name:"渡口防線"}
+  ferry:{x:29,y:40,name:"渡口防線"},
+  ...CITIES
 };
 const ARMS = {
   pike:{name:"槍兵", mark:"槍", hp:52, reach:5.1, damage:15, pace:7.8, kind:"spear"},
@@ -1133,6 +1150,7 @@ function commandPreviews(battle){
     return {entry,points:[start,...path]};
   });
 }
+SUPPLY.push(...Object.values(CITIES).flatMap(city=>city.supply?[city.supply]:[]));
 const RECOVERY = [
   {id:"relief",icon:"糧",name:"開倉賑濟",detail:"撥出 8 糧，讓撤離的百姓返回南岸。",cost:{grain:8},gain:{},result:"百姓帶著農具回到南岸，渡口重新有了煙火氣。"},
   {id:"repair",icon:"木",name:"修復渡口",detail:"花費 6 錢，加固防線並恢復糧船往來。",cost:{silver:6},gain:{wall:2},result:"渡口重新通航。守軍留下少數哨兵，其餘隨糧船回城。"},
@@ -1197,6 +1215,7 @@ const $=id=>document.getElementById(id);
 const PHASES=[["select","選身分"],["supply","籌軍糧"],["diplomacy","請援軍"],["frontier","南北議約"],["western","遠方盟約"],["battle","守渡口"],["recovery","戰後"]];
 const STATS=[["grain","軍糧","🌾"],["silver","庫錢","💰"],["troops","守軍","🛡️"],["trust","江東信任","🤝"],["wall","防線","🏯"]];
 const PLACES={city:"江陵城可收容撤離的百姓，也是南岸守軍的後方。",farm:"南岸糧倉沿山道通往渡口，戰前可在此籌措軍糧。",ferry:"荊州渡口連接南岸糧道。守過三波，百姓便能安全撤離。",camp:"北軍營的先鋒、輕舟與主力將陸續向渡口進攻。",ally:"江東的援軍從下游水路抵達，出兵規模與時機取決於盟約。"};
+Object.assign(PLACES,Object.fromEntries(Object.entries(CITIES).map(([id,city])=>[id,city.note])));
 let state=null,role="general",place=null;
 const flag=(text)=>`<div class="flagbox">${text}</div>`;
 function render(focus){
@@ -1225,6 +1244,7 @@ function renderMap(phase){
   const battle=phase==="battle",result=state?.result||"";
   $("map").dataset.phase=phase;
   $("map").dataset.result=result;
+  renderCityMarkers(battle);
   for(const button of document.querySelectorAll("[data-post]"))button.hidden=!battle;
   for(const marker of document.querySelectorAll("[data-raid-marker]")){
     const envoy=ENVOYS.find(faction=>faction.side===marker.dataset.raidMarker);
@@ -1272,7 +1292,7 @@ function renderPlans(phase,selected){
   const list=available(supply?SUPPLY:DIPLOMACY,state.role);
   const remaining=2-state.used.length;
   const title=supply?"先使軍中有糧":"向江東請援";
-  const detail=supply?"三波交戰共需 19 糧。也可以先築木柵，增加渡口工事耐久。":"可用軍糧、錢或情報換取信任。達 35 能請到援兵，達 60 可更早且派更多兵。";
+  const detail=supply?"三波交戰共需 19 糧。可向公安調糧、請夷陵增援，或直接加固渡口。":"可用軍糧、錢或情報換取信任。達 35 能請到援兵，達 60 可更早且派更多兵。";
   const trust=supply?"":`<div class="meter"><label for="trust"><span>江東信任</span><span>${state.trust} / 100</span></label><progress id="trust" max="100" value="${state.trust}">${state.trust}</progress></div>`+flag(pactText(getPact(state.trust)));
   $("command").innerHTML=head(selected.name+" · "+selected.character,title,detail)+trust+
     `<div class="actions">${list.map(item=>{const used=state.used.includes(item.id), affordable=canPay(state,item.cost);return actionButton(item,"plan",{tag:used?"已執行":!affordable?"資源不足":item.role?"專屬":"",disabled:used||!remaining||!affordable});}).join("")}</div>`+
@@ -1284,6 +1304,30 @@ const GROUP_COUNT=4;
 let groups=[], writingGroup=false, boxMode=false, pointerDrag=null, skipMapClick=false, skillAim=null, soloAim=null;
 let groupFormations=[], activeGroup=null, draftFormation="shield";
 const BATTLE_TICK=.1;
+function installCityMarkers(){
+  const map=$("map");
+  for(const [id,city] of Object.entries(CITIES)){
+    const existing=map.querySelector(`[data-place="${id}"]`);
+    if(existing){existing.classList.add("town-map");continue;}
+    const marker=document.createElement("button");
+    marker.type="button";
+    marker.className="marker town-map";
+    marker.dataset.place=id;
+    marker.style.setProperty("--x",city.x+"%");
+    marker.style.setProperty("--y",(city.markerY??city.y*1.5)+"%");
+    marker.innerHTML='<span class="town-sprite" aria-hidden="true"><i></i></span><strong></strong>';
+    marker.querySelector("strong").textContent=city.name;
+    map.insertBefore(marker,$("map-note"));
+  }
+}
+function renderCityMarkers(battle){
+  for(const marker of $("map").querySelectorAll(".town-map")){
+    const id=marker.dataset.place, city=CITIES[id];
+    marker.style.setProperty("--y",(battle?city.y*1.5:city.markerY??city.y*1.5)+"%");
+    if(battle){marker.dataset.post=id;marker.removeAttribute("aria-pressed");}
+    else delete marker.dataset.post;
+  }
+}
 function beginBattleView(){
   stopBattleClock();
   isPaused=true;
@@ -1381,7 +1425,7 @@ function renderBattle(selected){
         <p id="formation-hint"></p><small id="formation-status"></small>
       </div>
       <div class="quick-posts" role="group" aria-label="指定部隊目的地">
-        ${Object.entries(POSTS).map(([id,post])=>`<button type="button" data-action="post" data-id="${id}">${post.name}</button>`).join("")}
+        ${Object.entries(POSTS).map(([id,post])=>`<button type="button" data-action="post" data-id="${id}"${id in CITIES?' class="city-order"':''}>${post.name}</button>`).join("")}
       </div>
       <div class="squad-roster" id="squad-roster" role="group" aria-label="隊內部隊" hidden></div>
       <div class="solo-controls" id="solo-controls" role="group" aria-label="單兵命令" hidden>
@@ -2026,6 +2070,7 @@ function pauseForDialog(){if(state?.phase==="battle"&&!isPaused)toggleBattle();}
 $("help").onclick=()=>{pauseForDialog();$("guide").showModal();};
 $("reset").onclick=()=>{pauseForDialog();$("restart").returnValue="";$("restart").showModal();};
 $("restart").addEventListener("close",()=>{if($("restart").returnValue==="restart")restart();});
+installCityMarkers();
 render();
 </script>
 </body>
