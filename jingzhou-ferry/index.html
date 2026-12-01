@@ -62,6 +62,7 @@ body.battle-docked{display:grid;grid-template-rows:auto minmax(0,1fr);height:100
 button.battle-unit{pointer-events:auto;cursor:pointer}
 .battle-unit.ally{--army:#216f79;--cap:#174653;--trim:#abe0d2;--bar:#94e2d4}
 .battle-unit.enemy{--army:#9e4337;--cap:#4f2b28;--trim:#f9be87;--bar:#f58265}
+.battle-unit.engineer{--army:#81502a;--trim:#ffdd86;z-index:2}
 .battle-unit.xianbei{--army:#76568e;--cap:#362548;--trim:#f2d1fb;--bar:#e9b4f4}
 .battle-unit.baiyue{--army:#876324;--cap:#4a3117;--trim:#ffde88;--bar:#f5cf6d}
 button.battle-unit.hostile{cursor:crosshair}
@@ -91,6 +92,10 @@ button.battle-unit.hostile{cursor:crosshair}
 .ferry-cut-action button{flex:none;min-height:44px;padding:4px 8px;border:1px solid #966753;border-radius:6px;background:#724735;color:#fff5d9;font-weight:800}
 .ferry-cut-action button:disabled{border-color:#baaa8c;background:#ede1c5;color:#625747}
 .ferry-cut-marker{position:absolute;z-index:3;left:50%;top:52.5%;transform:translate(-50%,-50%);display:grid;place-items:center;width:22px;height:22px;border:1px solid #ffdf9a;border-radius:4px;background:#70382c;color:#fff4da;font-size:.75rem;font-weight:800;pointer-events:none}
+.ferry-repair-panel{display:flex;align-items:center;gap:8px;margin:5px 0}
+.ferry-repair-panel progress{flex:1;min-width:0;accent-color:#a56a3b}
+.ferry-repair-panel button{min-height:44px;padding:4px 8px;border:1px solid #966753;border-radius:6px;background:#fff3d9;color:#603924;font-size:.8rem;font-weight:800}
+.ferry-repair-panel button:disabled{opacity:.55}
 .battle-brief .raid-status{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px;margin-top:6px}
 .raid-status span{padding:2px 6px;border-radius:5px;font-size:.75rem;white-space:nowrap;font-weight:800}
 .raid-marker{position:absolute;z-index:3;transform:translate(-50%,-50%);display:grid;place-items:center;width:20px;height:20px;border:1px solid #ffedc4;border-radius:50%;font-size:.7rem;pointer-events:none}
@@ -304,7 +309,7 @@ button.battle-unit.hostile{cursor:crosshair}
       <li>選擇身分。每個身分都有專屬的籌糧、請援與守渡指令。</li>
       <li>籌糧與江東請援各最多兩道命令。江東信任達 60，可在第二波得到 4 隊援軍。達 35，可在第三波得到 2 隊。其後可與鮮卑、百越、羅馬和波斯分別締約。</li>
       <li>開戰時先暫停。拖曳框選，或按住 Shift 點選可增減部隊。手機可雙指縮放，放大後單指拖曳。要框選時，先點「框選」再拖曳。用「儲存編隊」綁定編號，再按編號喚回。</li>
-      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>在城池戰況點「駐軍」守城，敵佔城池則可下令「攻城」。公安供糧並掌江東水路，江陵與夷陵分別關係羅馬與波斯來援。</li><li>擊退第一波後，可在戰況旁選「鑿斷渡口」，封鎖北軍棧橋路線。南灘與各城仍需防守。</li><li>暫停後開啟「加入佇列」並單選部隊下令。用「與上一批同步」合併相鄰批次。同批同步開始，全部完成才到下一批。點命令可預覽路線，箭頭可重排批次，「拆批」可分開命令，也可逐項取消。</li>
+      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>在城池戰況點「駐軍」守城，敵佔城池則可下令「攻城」。公安供糧並掌江東水路，江陵與夷陵分別關係羅馬與波斯來援。</li><li>擊退第一波後，可在戰況旁選「鑿斷渡口」。北軍派工兵修橋時，暫停並選守軍，再點「集火工兵」或在地圖上指定工兵。擊退工兵可維持封鎖，修成則北軍可再過橋。</li><li>暫停後開啟「加入佇列」並單選部隊下令。用「與上一批同步」合併相鄰批次。同批同步開始，全部完成才到下一批。點命令可預覽路線，箭頭可重排批次，「拆批」可分開命令，也可逐項取消。</li>
     </ol>
     <button class="large">回到戰場</button>
   </form>
@@ -374,6 +379,7 @@ const ARMS = {
   enemyBow:{name:"北軍弓手",mark:"弓",hp:24,reach:9.5,damage:7,pace:7.2,kind:"bow"},
   enemyShield:{name:"北軍盾衛",mark:"盾",hp:30,reach:4.5,damage:7,pace:7.1,kind:"shield"},
   enemySpear:{name:"北軍槍兵",mark:"槍",hp:28,reach:5.1,damage:8,pace:7.1,kind:"spear"},
+  engineer:{name:"北軍工兵",mark:"工",hp:54,reach:0,damage:0,pace:6,kind:"light"},
   rider:{name:"鮮卑騎兵",mark:"鮮",hp:37,reach:5.2,damage:11,pace:10.3,kind:"cavalry"},
   raider:{name:"百越山兵",mark:"越",hp:31,reach:5.2,damage:9,pace:8.6,kind:"light"},
   legion:{name:"羅馬軍團步兵",mark:"羅",hp:66,reach:4.9,damage:14,pace:6.6,kind:"shield"},
@@ -459,6 +465,8 @@ const SPECIALS = {
 };
 const BRIDGE_APPROACH = [{x:67,y:34},{x:57,y:35},{x:44,y:35},{x:36,y:35},POSTS.ferry];
 const BRIDGE_LAND_LIMIT = 49;
+const BRIDGE_REPAIR_SITE = {x:50,y:35};
+const BRIDGE_REPAIR_TIME = 12;
 const FLANK_APPROACH = [{x:59,y:47},{x:46,y:51},{x:37,y:49},POSTS.flank,POSTS.ferry];
 const ALLY_APPROACH = [{x:64,y:55},{x:54,y:52},{x:44,y:51},{x:37,y:49}];
 const BANK = [[25,33],[34,39],[40,42],[47,37],[55,45],[61,47]];
@@ -483,7 +491,7 @@ function createBattle(state,aid){
   const battle={time:0,wave:0,units:[],marches:[],commands:{sequence:0,batchSequence:0,pending:[],active:[],activeSize:0},sequence:0,grain:state.grain,silver:state.silver,
     wall:state.wall*16,maxWall:state.wall*16,rations:true,aid,role:state.role,scout:state.scout,
     allySpawned:false,allyLanded:0,raids:new Set(),deployments,pacts:state.pacts,events:[],result:null,
-    cities:createCities(),cityRaids:new Set(),supplyAt:12,ferryCut:false,ferryCutPending:false};
+    cities:createCities(),cityRaids:new Set(),supplyAt:12,ferryCut:false,ferryCutPending:false,ferryRepair:null};
   const slots=[[33,31,"pike",""],[22,35,"bow","北陣"],[34,46,"guard",""],[22,49,"bow","南陣"]];
   slots.forEach(([x,y,arm,formation],index)=>{
     const strength=Math.floor(state.troops/slots.length)+(index<state.troops%slots.length?1:0);
@@ -682,7 +690,7 @@ function vanguardDefeated(battle){
   return battle.wave>0&&!battle.units.some(unit=>unit.attackWave===1&&unit.hp>0);
 }
 function canCutFerry(battle){
-  return !battle.result&&!battle.ferryCut&&vanguardDefeated(battle)&&
+  return !battle.result&&!battle.ferryRepair&&vanguardDefeated(battle)&&
     (battle.wave<WAVES.length||battle.units.some(bridgeApproaching));
 }
 function toggleFerryCutOrder(battle){
@@ -699,8 +707,53 @@ function executeFerryCut(battle){
   battle.ferryCutPending=false;
   if(!canCutFerry(battle))return;
   battle.ferryCut=true;
+  const retreating=battle.units.filter(bridgeApproaching);
+  battle.ferryRepair={status:"waiting",arrivesAt:battle.time+4,unitId:null,work:0,
+    reserves:retreating.map(unit=>({wave:unit.attackWave,index:unit.waveIndex,hp:unit.hp}))};
   battle.units=battle.units.filter(unit=>!bridgeApproaching(unit));
-  battle.events.push("守軍已鑿斷渡口棧橋，未過橋的北軍撤回。南灘與各城仍需防守。");
+  battle.events.push("守軍已鑿斷渡口棧橋，未過橋的北軍撤回北岸。");
+}
+function ferryEngineers(battle){
+  return battle.units.find(unit=>unit.id===battle.ferryRepair?.unitId&&unit.hp>0);
+}
+function dispatchFerryEngineers(battle){
+  const repair=battle.ferryRepair;
+  if(repair?.status!=="waiting"||battle.time+.0001<repair.arrivesAt)return;
+  const crew=makeUnit(battle,"enemy","engineer",62,BRIDGE_REPAIR_SITE.y);
+  crew.path=[BRIDGE_REPAIR_SITE];
+  repair.unitId=crew.id;
+  repair.status="approaching";
+  battle.events.push("北軍工兵向斷橋前進。可集火工兵阻止修復。");
+}
+function tickFerryRepair(battle,elapsed){
+  const repair=battle.ferryRepair;
+  if(repair?.status!=="approaching"&&repair?.status!=="working")return;
+  const crew=ferryEngineers(battle);
+  if(!crew){
+    repair.status="stopped";
+    repair.reserves.length=0;
+    battle.events.push("北軍工兵已被擊退，棧橋維持封鎖。");
+    return;
+  }
+  if(crew.hold>battle.time)return;
+  if(crew.path.length){
+    nextWaypoint(crew,crew.path[0],elapsed,crew.slow>battle.time?.65:1);
+    if(!crew.path.length){
+      repair.status="working";
+      battle.events.push("北軍工兵已抵達斷橋，開始修復棧橋。");
+    }
+    return;
+  }
+  if(crew.hit>battle.time)return;
+  repair.work=Math.min(BRIDGE_REPAIR_TIME,repair.work+elapsed);
+  if(repair.work+.0001<BRIDGE_REPAIR_TIME)return;
+  repair.status="done";
+  battle.ferryCut=false;
+  battle.units=battle.units.filter(unit=>unit!==crew);
+  for(const {wave,index,hp} of repair.reserves)launchWaveUnit(battle,wave,index,hp);
+  const returned=repair.reserves.length;
+  repair.reserves.length=0;
+  battle.events.push(returned?`北軍工兵修復了棧橋，${returned} 隊北軍重新從北岸進攻。`:"北軍工兵修復了棧橋，後續北軍可以過橋。");
 }
 function waveWarning(battle){
   return battle.ferryCut&&battle.wave>1?"渡口棧橋已斷，北軍輕舟轉由南灘進攻。":WAVES[battle.wave-1].warning;
@@ -711,18 +764,26 @@ function launchWave(battle){
   battle.grain=Math.max(0,battle.grain-wave.grain);
   battle.events.push(`${waveWarning(battle)}${battle.rations?` 守軍消耗 ${wave.grain} 糧。`:" 糧草不足，守軍攻勢減弱。"}`);
   wave.groups.forEach((lane,index)=>{
-    const flank=lane==="flank";
-    if(battle.ferryCut&&!flank)return;
-    const variants={2:{3:"enemyBow"},3:{1:"enemySpear",2:"enemyBow",4:"enemyShield"}};
-    const type=variants[battle.wave]?.[index]||(flank?"marine":"foe");
-    const unit=makeUnit(battle,"enemy",type,flank?66+index*2.3:76+index*1.9,flank?42+index*1.8:29+index*1.25);
-    unit.attackWave=battle.wave;
-    unit.waveLane=lane;
-    if(battle.wave===3){unit.maxHp+=7;unit.hp+=7;}
-    unit.path=(flank?FLANK_APPROACH:BRIDGE_APPROACH).slice();
-    unit.boat=flank;
-    unit.disembark=flank?2:0;
+    if(lane==="bridge"&&battle.ferryCut){
+      if(battle.ferryRepair.status!=="stopped")battle.ferryRepair.reserves.push({wave:battle.wave,index});
+      return;
+    }
+    launchWaveUnit(battle,battle.wave,index);
   });
+}
+function launchWaveUnit(battle,wave,index,hp){
+  const lane=WAVES[wave-1].groups[index], flank=lane==="flank";
+  const variants={2:{3:"enemyBow"},3:{1:"enemySpear",2:"enemyBow",4:"enemyShield"}};
+  const type=variants[wave]?.[index]||(flank?"marine":"foe");
+  const unit=makeUnit(battle,"enemy",type,flank?66+index*2.3:76+index*1.9,flank?42+index*1.8:29+index*1.25);
+  unit.attackWave=wave;
+  unit.waveIndex=index;
+  unit.waveLane=lane;
+  if(wave===3){unit.maxHp+=7;unit.hp+=7;}
+  if(hp!==undefined)unit.hp=hp;
+  unit.path=(flank?FLANK_APPROACH:BRIDGE_APPROACH).slice();
+  unit.boat=flank;
+  unit.disembark=flank?2:0;
 }
 function launchJiangdong(battle){
   if(!battle.allySpawned&&battle.aid.size&&battle.aid.wave+1<=battle.wave&&!blockedAidRoute(battle,"jiangdong")){
@@ -759,6 +820,7 @@ function tickBattle(battle,elapsed){
   if(battle.result)return;
   battle.time+=elapsed;
   executeFerryCut(battle);
+  dispatchFerryEngineers(battle);
   if(battle.wave<WAVES.length&&battle.time+0.0001>=WAVES[battle.wave].at)launchWave(battle);
   launchJiangdong(battle);
   launchRaids(battle);
@@ -767,7 +829,7 @@ function tickBattle(battle,elapsed){
   tickFormations(battle,elapsed);
   const living=battle.units.filter(unit=>unit.hp>0);
   for(const unit of living){
-    if(unit.hp<=0||unit.hold>battle.time)continue;
+    if(unit.hp<=0||unit.hold>battle.time||unit.arm==="engineer")continue;
     if(unit.march)continue;
     const hostile=isHostile(unit), arm=ARMS[unit.arm];
     const pace=unit.slow>battle.time ? .65 : 1;
@@ -823,6 +885,7 @@ function tickBattle(battle,elapsed){
       nextWaypoint(unit,unit.path[0],elapsed,pace);
     }
   }
+  tickFerryRepair(battle,elapsed);
   updateCities(battle,elapsed);
   const scheduledAid=(battle.aid.size&&!battle.allySpawned&&!blockedAidRoute(battle,"jiangdong"))||
     battle.deployments.some(raid=>battle.pacts[raid.side]==="ally"&&!battle.raids.has(raid.side)&&!blockedAidRoute(battle,raid.side));
@@ -1193,6 +1256,7 @@ function updateCities(battle,elapsed){
 }
 function resolutionReady(battle){
   return battle.wave===WAVES.length&&battle.cityRaids.size===CITY_RAIDS.length&&
+    battle.ferryRepair?.status!=="waiting"&&
     battle.deployments.every(raid=>battle.raids.has(raid.side)||blockedAidRoute(battle,raid.side))&&
     !(battle.aid.size&&!battle.allySpawned&&!blockedAidRoute(battle,"jiangdong"))&&
     !battle.units.some(unit=>unit.hp>0&&(unit.joining||(unit.side==="ally"&&unit.boat)||(isHostile(unit)&&!unit.cityTarget)));
@@ -1732,6 +1796,10 @@ function renderBattle(selected){
       <button type="button" id="ferry-cut" data-action="ferry-cut" aria-describedby="ferry-cut-status">鑿斷渡口</button>
       <span id="ferry-cut-status" aria-live="polite"></span>
     </div>
+    <div class="ferry-repair-panel" id="ferry-repair-panel" hidden>
+      <progress id="ferry-repair-progress" max="100" aria-label="北軍修橋進度"></progress>
+      <button type="button" id="ferry-repair-focus" data-action="focus-engineers">集火工兵</button>
+    </div>
     <div class="meter battle-meter"><label for="defense"><span>渡口工事</span><span id="defense-label"></span></label><progress id="defense"></progress></div>
     ${cityBattlePanel()}
     <div class="battle-order">
@@ -1931,7 +1999,7 @@ function setText(id,value){const element=$(id);if(element.textContent!==value)el
 function updateBattleView(){
   const battle=state.battle, upcoming=WAVES[battle.wave], active=WAVES[battle.wave-1];
   const selection=battle.units.filter(unit=>selectedUnits.has(unit.id)&&controllable(unit));
-  const activeEnemies=battle.units.some(item=>isHostile(item)&&!item.cityTarget&&item.hp>0);
+  const activeEnemies=battle.units.some(item=>isHostile(item)&&!item.cityTarget&&item.arm!=="engineer"&&item.hp>0);
   const nextIn=upcoming?Math.max(0,Math.ceil(upcoming.at-battle.time)):null;
   const seconds=Math.floor(battle.time+.0001);
   const raidWaiting=battle.deployments.find(raid=>!battle.raids.has(raid.side)&&raid.wave===battle.wave);
@@ -1945,13 +2013,7 @@ function updateBattleView(){
   setText("wave-label",battle.wave===0?"北軍尚未抵達":`第 ${battle.wave} 波 · ${active.name}`);
   setText("time-label",`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`);
   setText("wave-brief",`${countdown}${battle.wave&&!battle.rations?" 守軍缺糧，普通攻擊減弱。":""}`);
-  const cutAvailable=canCutFerry(battle);
-  $("ferry-cut-marker").hidden=!battle.ferryCut;
-  $("ferry-cut").disabled=!cutAvailable&&!battle.ferryCutPending;
-  setText("ferry-cut",battle.ferryCut?"渡口已鑿斷":battle.ferryCutPending?"取消斷渡準備":"鑿斷渡口");
-  setText("ferry-cut-status",battle.ferryCut?"棧橋已封鎖，南灘與各城仍須防守。":
-    battle.ferryCutPending?"恢復戰鬥後執行。":
-    cutAvailable?"鑿斷棧橋，阻止尚未過橋的北軍。":vanguardDefeated(battle)?"已無可攔截的過橋部隊。":"擊退第一波北軍後解鎖。");
+  renderFerryStatus(battle,selection);
   const aid=battle.aid;
   const eastBlocked=blockedAidRoute(battle,"jiangdong");
   setText("aid-label",!aid.size?"江東未出兵":!battle.allySpawned?(eastBlocked?`江東 · ${eastBlocked}失守，援軍待命`:`江東 ${aid.size} 隊 · 第 ${aid.wave+1} 波抵達`):battle.allyLanded<aid.size?`江東 ${aid.size} 隊援軍正靠岸`:`江東 ${aid.size} 隊援軍已登岸`);
@@ -2005,6 +2067,28 @@ function updateBattleView(){
   separateMapKeys();
   renderCityBattle(battle,selection);
   renderCommandQueue(battle);
+}
+function renderFerryStatus(battle,selection){
+  const cutAvailable=canCutFerry(battle);
+  const repair=battle.ferryRepair, crew=ferryEngineers(battle);
+  $("ferry-cut-marker").hidden=!battle.ferryCut;
+  $("ferry-cut").disabled=!cutAvailable&&!battle.ferryCutPending;
+  setText("ferry-cut",repair?.status==="done"?"棧橋已修復":battle.ferryCut?"渡口已鑿斷":battle.ferryCutPending?"取消斷渡準備":"鑿斷渡口");
+  const repairStatus={
+    waiting:"棧橋已封鎖，北軍正在調派工兵。",
+    approaching:"北軍工兵正接近斷橋。暫停後可排定集火。",
+    working:"北軍工兵正在修橋。擊退工兵可維持封鎖。",
+    stopped:"北軍工兵已被擊退，棧橋維持封鎖。",
+    done:"北軍已重新打通棧橋路線。"
+  };
+  const intactStatus=battle.ferryCutPending?"恢復戰鬥後執行。":
+    cutAvailable?"鑿斷棧橋，阻止尚未過橋的北軍。":vanguardDefeated(battle)?"已無可攔截的過橋部隊。":"擊退第一波北軍後解鎖。";
+  setText("ferry-cut-status",repair?repairStatus[repair.status]:intactStatus);
+  $("ferry-repair-panel").hidden=!crew;
+  if(crew){
+    $("ferry-repair-progress").value=Math.round(100*repair.work/BRIDGE_REPAIR_TIME);
+    $("ferry-repair-focus").disabled=!selection.length||(queueMode&&selection.length!==1);
+  }
 }
 function squadLabel(unit){
   const faction=unit.side==="home"?"荊州":unit.side==="ally"?"江東":"";
@@ -2290,6 +2374,11 @@ function installTouchMap(){
   }).observe(mapViewport);
 }
 function battleCommand(action,id){
+  if(action==="focus-engineers"){
+    const crew=ferryEngineers(state.battle);
+    if(crew){skillAim=null;focusEnemy(crew.id);}
+    return;
+  }
   if(action==="ferry-cut"){
     if(toggleFerryCutOrder(state.battle))updateBattleView();
     return;
