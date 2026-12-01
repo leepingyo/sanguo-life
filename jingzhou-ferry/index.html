@@ -65,6 +65,7 @@ button.battle-unit{pointer-events:auto;cursor:pointer}
 .battle-unit.engineer{--army:#81502a;--trim:#ffdd86;z-index:2}
 .battle-unit.sapper{--army:#2a6b62;--trim:#b8f4d8;--bar:#a9ead1;z-index:2}
 .battle-unit.xianbei{--army:#76568e;--cap:#362548;--trim:#f2d1fb;--bar:#e9b4f4}
+.battle-unit.wuhuan{--army:#365e77;--cap:#24394e;--trim:#c5e9fd;--bar:#97c7ea}
 .battle-unit.baiyue{--army:#876324;--cap:#4a3117;--trim:#ffde88;--bar:#f5cf6d}
 button.battle-unit.hostile{cursor:crosshair}
 .battle-unit.focus-target .unit-token{outline:2px dashed #ffdeae;outline-offset:3px}
@@ -103,6 +104,7 @@ button.battle-unit.hostile{cursor:crosshair}
 .raid-status span{padding:2px 6px;border-radius:5px;font-size:.75rem;white-space:nowrap;font-weight:800}
 .raid-marker{position:absolute;z-index:3;transform:translate(-50%,-50%);display:grid;place-items:center;width:20px;height:20px;border:1px solid #ffedc4;border-radius:50%;font-size:.7rem;pointer-events:none}
 .raid-marker.xianbei,.raid-status .xianbei{background:#564168;color:#fff0ff}
+.raid-marker.wuhuan,.raid-status .wuhuan{background:#324f66;color:#e2f5ff}
 .raid-marker.baiyue,.raid-status .baiyue{background:#684c21;color:#fff3d2}
 .selection-box{position:absolute;z-index:7;pointer-events:none;background:#f9e28e33;border:1px solid #fff3b8;box-shadow:0 0 0 1px #2b573d}
 .control-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:4px;margin:6px 0 9px}
@@ -281,6 +283,7 @@ button.battle-unit.hostile{cursor:crosshair}
         <span class="raid-marker baiyue" style="left:15%;top:82%" data-raid-marker="baiyue" data-label="百越 · 南山徑" aria-hidden="true" hidden>越</span>
         <span class="raid-marker rome" style="left:19%;top:33%" data-raid-marker="rome" data-label="羅馬 · 江陵古道" aria-hidden="true" hidden>羅</span>
         <span class="raid-marker persia" style="left:14%;top:70%" data-raid-marker="persia" data-label="波斯 · 西南商路" aria-hidden="true" hidden>波</span>
+        <span class="raid-marker wuhuan" style="left:73%;top:25%" data-raid-marker="wuhuan" data-label="烏丸 · 東北丘徑" aria-hidden="true" hidden>烏</span>
         <span id="ferry-cut-marker" class="ferry-cut-marker" aria-hidden="true" hidden>斷</span>
         <svg id="unit-route" class="unit-route" viewBox="0 0 100 66.6667" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
         <svg id="queue-route" class="unit-route queue-route" viewBox="0 0 100 66.6667" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
@@ -385,6 +388,8 @@ const ARMS = {
   engineer:{name:"北軍工兵",mark:"工",hp:54,reach:0,damage:0,pace:6,kind:"light"},
   sapper:{name:"工兵",mark:"工",hp:62,reach:0,damage:0,pace:7,kind:"light"},
   rider:{name:"鮮卑騎兵",mark:"鮮",hp:37,reach:5.2,damage:11,pace:10.3,kind:"cavalry"},
+  wuhuanRider:{name:"烏丸騎兵",mark:"烏",hp:34,reach:4.8,damage:10,pace:10.1,kind:"cavalry"},
+  wuhuanBow:{name:"烏丸騎射手",mark:"弓",hp:26,reach:9,damage:7,pace:9,kind:"cavalry"},
   raider:{name:"百越山兵",mark:"越",hp:31,reach:5.2,damage:9,pace:8.6,kind:"light"},
   legion:{name:"羅馬軍團步兵",mark:"羅",hp:66,reach:4.9,damage:14,pace:6.6,kind:"shield"},
   cavalry:{name:"波斯騎兵",mark:"波",hp:48,reach:5.1,damage:14,pace:10.8,kind:"cavalry"}
@@ -440,12 +445,17 @@ const ENVOYS = [
       absent:{name:"本局不請兵",cost:{},note:"使節離營，波斯騎兵不會進場。"}
     }}
 ];
-const FACTIONS=[...RAIDS,...ENVOYS];
+const WUHUAN={
+  side:"wuhuan",name:"烏丸",direction:"東北丘徑",force:"騎隊",wave:3,at:61,arm:"wuhuanRider",fixedStance:"enemy",
+  entry:[{x:71,y:17},{x:76,y:15,arm:"wuhuanBow"}],
+  route:[{x:61,y:22},{x:48,y:25},{x:35,y:29},POSTS.ferry]
+};
+const FACTIONS=[...RAIDS,...ENVOYS,WUHUAN];
 const STANCES={ally:"盟軍",neutral:"中立",enemy:"敵軍",absent:"未出兵"};
-function pactStance(pacts,faction){return pacts[faction.side]||faction.defaultStance||"enemy";}
+function pactStance(pacts,faction){return faction.fixedStance||pacts[faction.side]||faction.defaultStance||"enemy";}
 function findTerm(state,side,stance){
   const faction=FACTIONS.find(entry=>entry.side===side);
-  const term=faction&&Object.hasOwn(faction.terms,stance)&&faction.terms[stance];
+  const term=faction?.terms&&Object.hasOwn(faction.terms,stance)&&faction.terms[stance];
   if(!term)return null;
   return {...term,blocked:term.requirement?.(state)||(!canPay(state,term.cost)?"資源不足":"")};
 }
@@ -875,8 +885,8 @@ function launchRaids(battle){
     if(battle.raids.has(raid.side)||battle.time+.0001<raid.at||blockedAidRoute(battle,raid.side))continue;
     battle.raids.add(raid.side);
     const stance=pactStance(battle.pacts,raid);
-    for(const [index,{x,y}] of raid.entry.entries()){
-      const unit=makeUnit(battle,raid.side,raid.arm,x,y,1,stance);
+    for(const [index,{x,y,arm=raid.arm}] of raid.entry.entries()){
+      const unit=makeUnit(battle,raid.side,arm,x,y,1,stance);
       if(stance==="enemy")unit.path=raid.route.slice();
       else{
         unit.path=[(stance==="ally"?raid.rally:raid.watch)[index]];
@@ -1737,7 +1747,7 @@ function renderMap(phase){
     button.setAttribute("aria-pressed",String(id===place));
     button.classList.toggle("hot",(phase==="supply"&&id==="farm")||(phase==="diplomacy"&&id==="ally")||(battle&&id==="ferry"));
   }
-  const instructions={select:"點選地圖標記查看各處戰況。",supply:"南岸糧倉在等候你的調度。",diplomacy:"使節沿江東水路出發。",frontier:"鮮卑位於北山口，百越由南山徑進出。",western:"羅馬軍團可自江陵古道入境，波斯馬隊可取道西南商路。",recovery:"北軍退去，糧船可以重新靠岸。",ending:result==="won"?"渡口仍在我軍手中。":"北軍占領渡口，守軍已撤回江陵。"};
+  const instructions={select:"點選地圖標記查看各處戰況。",supply:"南岸糧倉在等候你的調度。",diplomacy:"使節沿江東水路出發。",frontier:"鮮卑位於北山口，百越由南山徑進出。烏丸敵軍在東北丘徑集結。",western:"羅馬軍團可自江陵古道入境，波斯馬隊可取道西南商路。",recovery:"北軍退去，糧船可以重新靠岸。",ending:result==="won"?"渡口仍在我軍手中。":"北軍占領渡口，守軍已撤回江陵。"};
   $("map-note").textContent=place?PLACES[place]:instructions[phase];
   function pawn(id,show,x,y){
     const element=$(id);
