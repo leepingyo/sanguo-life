@@ -147,7 +147,29 @@ button.battle-unit.hostile{cursor:crosshair}
 .solo-controls{margin-top:8px;padding:7px;background:#eee3c5;border:1px solid #d3c299;border-radius:8px}
 .solo-controls small{display:block;margin-top:5px;color:#455544;font-size:.8125rem}
 .unit-route .return-route polyline,.unit-route .return-route circle{stroke:#9cf0e5;stroke-width:.52}
-.unit-route .formation-home circle{fill:#173d3b80;stroke:#b5fcf1;stroke-width:.46;stroke-dasharray:.55 .35}</style>
+.unit-route .formation-home circle{fill:#173d3b80;stroke:#b5fcf1;stroke-width:.46;stroke-dasharray:.55 .35}
+.command-queue{padding:10px;margin:9px 0;border:1px solid #b7bc99;border-radius:9px;background:#f1eed7}
+.queue-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.queue-head h3{font:900 19px var(--serif);margin:0}
+.command-queue button{border:1px solid #b5a581;border-radius:6px;background:#fff5dc;padding:4px 6px;font-size:.8125rem;font-weight:750}
+.queue-head button[aria-pressed=true]{background:#315947;border-color:#315947;color:#fff2d1}
+.command .command-queue p{margin:5px 0;font-size:.8125rem}
+#queue-current{color:#2b6646;font-weight:800}
+#queue-list{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:4px;max-height:216px;overflow:auto}
+.queue-row{display:flex;justify-content:space-between;align-items:center;gap:4px;background:#fff7e3;border:1px solid #ddd0ab;border-radius:6px;padding:3px}
+.queue-row.queue-active{background:#e1ebcc;border-color:#9cba8c}
+.command-queue .queue-preview{border-color:transparent;background:transparent;text-align:left;flex:1;min-width:0}
+.command-queue .queue-preview[aria-pressed=true]{background:#e3edcd;border-color:#a3b889}
+.queue-preview b,.queue-preview small{display:block;overflow-wrap:anywhere}
+.queue-preview small{font-size:.75rem;color:#536151}
+.queue-edits{display:flex;gap:2px;flex:none}
+.queue-edits button{min-width:28px;min-height:28px;padding:3px}
+.command-queue .queue-show-all{margin-top:6px}
+.queue-route{z-index:3}
+.queue-route polyline{stroke:#c5fff0;stroke-width:.48;stroke-dasharray:.65 .45}
+.queue-route .running polyline{stroke:#fff08b;stroke-dasharray:none}
+.queue-route circle{fill:#28564c;stroke:#d5ffea;stroke-width:.35}
+.queue-route text{fill:#fff5d5;font:800 2.05px var(--sans);text-anchor:middle;dominant-baseline:central;pointer-events:none}</style>
 </head>
 <body>
 <header class="top"><div class="top-inner"><div class="brand"><span class="seal" aria-hidden="true">志</span><strong>三國小志</strong></div><div class="tools"><button id="help" type="button">玩法</button><button id="reset" type="button" hidden>重新開局</button></div></div></header>
@@ -184,6 +206,7 @@ button.battle-unit.hostile{cursor:crosshair}
         <span class="raid-marker rome" style="left:19%;top:33%" data-raid-marker="rome" hidden>羅馬 · 江陵古道</span>
         <span class="raid-marker persia" style="left:14%;top:70%" data-raid-marker="persia" hidden>波斯 · 西南商路</span>
         <svg id="unit-route" class="unit-route" viewBox="0 0 100 66.6667" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
+        <svg id="queue-route" class="unit-route queue-route" viewBox="0 0 100 66.6667" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
         <div class="battle-layer" id="battle-units" role="group" aria-label="戰場部隊" hidden></div>
         <div id="selection-box" class="selection-box" aria-hidden="true" hidden></div>
         <p class="map-note" id="map-note" aria-live="polite">點選地圖標記查看各處戰況。</p>
@@ -204,7 +227,7 @@ button.battle-unit.hostile{cursor:crosshair}
       <li>選擇身分。每個身分都有專屬的籌糧、請援與守渡指令。</li>
       <li>籌糧與江東請援各最多兩道命令。江東信任達 60，可在第二波得到 4 隊援軍。達 35，可在第三波得到 2 隊。其後可與鮮卑、百越、羅馬和波斯分別締約。</li>
       <li>開戰時先暫停。拖曳框選，或按住 Shift 點選可增減部隊。觸控先點「框選」。用「儲存編隊」綁定編號，再按編號喚回。</li>
-      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li>
+      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>暫停後開啟「加入佇列」，每次單選一支部隊下令。清單可預覽路線、調整先後或取消，恢復後一項完成才執行下一項。</li>
     </ol>
     <button class="large">回到戰場</button>
   </form>
@@ -371,7 +394,7 @@ function makeUnit(battle,side,arm,x,y,strength=1,stance=side==="home"||side==="a
 }
 function createBattle(state,aid){
   const deployments=FACTIONS.filter(faction=>pactStance(state.pacts,faction)!=="absent");
-  const battle={time:0,wave:0,units:[],marches:[],sequence:0,grain:state.grain,silver:state.silver,
+  const battle={time:0,wave:0,units:[],marches:[],commands:{sequence:0,pending:[],active:null},sequence:0,grain:state.grain,silver:state.silver,
     wall:state.wall*16,maxWall:state.wall*16,rations:true,aid,role:state.role,scout:state.scout,
     allySpawned:false,allyLanded:0,raids:new Set(),deployments,pacts:state.pacts,events:[],result:null};
   const slots=[[33,31,"pike",""],[22,35,"bow","北陣"],[34,46,"guard",""],[22,49,"bow","南陣"]];
@@ -407,6 +430,7 @@ function nextWaypoint(unit,point,time,pace=1){
 function issueOrder(battle,id,mode,x,y){
   const unit=battle.units.find(item=>item.id===id);
   if(battle.result||!canOrder(unit)||!["move","guard"].includes(mode)||!isGround(x,y))return false;
+  unit.queueId=null;
   unit.march=null;
   unit.solo=null;
   unit.pendingSkill=null;
@@ -451,6 +475,7 @@ function issueFocus(battle,ids,targetId){
   if(battle.result||!target)return 0;
   const units=battle.units.filter(unit=>ids.has(unit.id)&&controllable(unit));
   for(const [index,unit] of units.entries()){
+    unit.queueId=null;
     unit.march=null;
     unit.solo=units.length===1&&unit.assignment?{kind:"attack",until:battle.time+15}:null;
     unit.pendingSkill=null;
@@ -486,6 +511,7 @@ function issueUnitSkill(battle,id,targetId=null){
   const skill=unit&&unitSkill(unit);
   if(!skill||battle.result||unit.pendingSkill||(unit.skillReady||0)>battle.time)return false;
   if(skill.reach&&!canTargetSkill(skill,battle.units.find(item=>item.id===targetId)))return false;
+  unit.queueId=null;
   unit.march=null;
   unit.solo=unit.assignment?{kind:"skill"}:null;
   unit.pendingSkill={targetId,expires:battle.time+13};
@@ -609,6 +635,7 @@ function tickBattle(battle,elapsed){
   battle.time+=elapsed;
   if(battle.wave<WAVES.length&&battle.time+0.0001>=WAVES[battle.wave].at)launchWave(battle);
   launchRaids(battle);
+  tickCommandQueue(battle);
   tickFormations(battle,elapsed);
   const living=battle.units.filter(unit=>unit.hp>0);
   for(const unit of living){
@@ -830,7 +857,9 @@ function beginReturn(unit){
 }
 function issueReturn(battle,id){
   const unit=battle.units.find(item=>item.id===id);
-  return !battle.result&&canOrder(unit)&&canReturnToFormation(unit)&&beginReturn(unit);
+  if(battle.result||!canOrder(unit)||!canReturnToFormation(unit)||!beginReturn(unit))return false;
+  unit.queueId=null;
+  return true;
 }
 function closeReturningSlot(battle,unit,elapsed,pace){
   const home=formationHome(unit);
@@ -840,15 +869,15 @@ function closeReturningSlot(battle,unit,elapsed,pace){
   nextWaypoint(unit,next,elapsed,pace);
   unit.path=[];
   if(distance(unit,home)>.001)return;
+  Object.assign(unit,home);
   const assignment=unit.assignment;
   unit.solo=null;
   if(assignment.phase==="settled")unit.mode=assignment.mode==="guard"?"guard":"idle";
   else{unit.march=assignment;unit.mode="forming";}
   battle.events.push(`${ARMS[unit.arm].name}已回到原陣位。`);
 }
-function issueFlank(battle,id,destination){
-  const unit=battle.units.find(item=>item.id===id);
-  if(battle.result||!canOrder(unit)||!unit.assignment||!groundPoint(destination))return false;
+function planFlank(unit,start,destination){
+  if(!unit.assignment||!groundPoint(destination))return null;
   const {anchor,facing,slots}=unit.assignment;
   const lateral={x:-facing.y,y:facing.x};
   const side=Math.sign((destination.x-anchor.x)*lateral.x+(destination.y-anchor.y)*lateral.y)||1;
@@ -857,14 +886,20 @@ function issueFlank(battle,id,destination){
     x:anchor.x+side*lateral.x*offset+depth*facing.x,
     y:anchor.y+side*lateral.y*offset+depth*facing.y
   })));
-  const pivot=pivots.find(point=>lineFits(unit,point,groundPoint)&&lineFits(point,destination,groundPoint));
-  if(!pivot)return false;
+  const pivot=pivots.find(point=>lineFits(start,point,groundPoint)&&lineFits(point,destination,groundPoint));
+  return pivot?[pivot,destination]:null;
+}
+function issueFlank(battle,id,destination){
+  const unit=battle.units.find(item=>item.id===id);
+  if(battle.result||!canOrder(unit))return false;
+  const path=planFlank(unit,unit,destination);
+  if(!path)return false;
   issueOrder(battle,id,"guard",destination.x,destination.y);
   breakStance(unit);
   if(distance(unit,destination)<.2)unit.mode="moving";
   unit.solo={kind:"flank",until:null};
   unit.orderMode="guard";
-  unit.path=[pivot,destination];
+  unit.path=path;
   return true;
 }
 function tickSoloOrder(battle,unit,elapsed,pace){
@@ -916,6 +951,142 @@ function tickFormations(battle,elapsed){
       unit.mode=march.mode==="guard"?"guard":"idle";
     }
     return !finished;
+  });
+}
+const QUEUE_ACTIONS={move:"移動",guard:"布防",flank:"繞翼",attack:"出擊",skill:"技能",return:"歸隊"};
+const QUEUE_LIMIT=20;
+
+function queueUnit(battle,id){return battle.units.find(unit=>unit.id===id);}
+function queuedTarget(battle,entry){return queueUnit(battle,entry.targetId);}
+function validCommand(battle,entry){
+  const unit=queueUnit(battle,entry.unitId);
+  if(!canOrder(unit))return false;
+  if(entry.kind==="skill"){
+    const skill=unitSkill(unit);
+    return Boolean(skill&&(!skill.reach||canTargetSkill(skill,queuedTarget(battle,entry))));
+  }
+  if(entry.kind==="attack"){
+    const target=queuedTarget(battle,entry);
+    return Boolean(target&&target.hp>0&&isHostile(target));
+  }
+  if(entry.kind==="return")return Boolean(unit.assignment);
+  return ["move","guard","flank"].includes(entry.kind)&&Boolean(entry.point&&groundPoint(entry.point))&&(entry.kind!=="flank"||Boolean(unit.assignment));
+}
+function addCommand(battle,order){
+  if(battle.result||battle.commands.pending.length>=QUEUE_LIMIT||!validCommand(battle,order))return null;
+  const entry={...order,id:++battle.commands.sequence};
+  battle.commands.pending.push(entry);
+  return entry;
+}
+function moveCommand(battle,id,direction){
+  const list=battle.commands.pending;
+  const index=list.findIndex(entry=>entry.id===id);
+  const to=index+direction;
+  if(index<0||![-1,1].includes(direction)||to<0||to>=list.length)return false;
+  [list[index],list[to]]=[list[to],list[index]];
+  return true;
+}
+function abandonCommand(unit){
+  unit.queueId=null;
+  if(beginReturn(unit))return;
+  unit.focus=null;
+  unit.pendingSkill=null;
+  unit.path=[];
+  unit.mode="guard";
+}
+function cancelCommand(battle,id){
+  const {pending,active}=battle.commands;
+  if(active?.id===id){
+    const unit=queueUnit(battle,active.unitId);
+    if(canOrder(unit)&&unit.queueId===id)abandonCommand(unit);
+    battle.commands.active=null;
+    return true;
+  }
+  const index=pending.findIndex(entry=>entry.id===id);
+  if(index<0)return false;
+  pending.splice(index,1);
+  return true;
+}
+function commandWaiting(battle,entry){
+  const unit=queueUnit(battle,entry?.unitId);
+  return entry?.kind==="skill"&&unit&&unit.skillReady>battle.time?
+    Math.ceil(unit.skillReady-battle.time):0;
+}
+function startCommand(battle,entry,unit){
+  if(entry.kind==="return")return issueReturn(battle,unit.id);
+  if(entry.kind==="skill")return issueUnitSkill(battle,unit.id,entry.targetId);
+  if(entry.kind==="flank")return issueFlank(battle,unit.id,entry.point);
+  if(entry.kind==="attack")return issueFocus(battle,new Set([unit.id]),entry.targetId)>0;
+  return issueOrder(battle,unit.id,entry.kind,entry.point.x,entry.point.y);
+}
+function commandInProgress(battle,entry,unit){
+  if(entry.kind==="skill"){
+    return Boolean(unit.pendingSkill||unit.solo||
+      Math.max(unit.shieldWall||0,unit.brace||0,unit.ambush||0)>battle.time);
+  }
+  if(entry.kind==="attack")return Boolean(unit.solo||unit.focus);
+  if(entry.kind==="flank"||entry.kind==="return")return Boolean(unit.solo);
+  return unit.mode==="moving";
+}
+function tickCommandQueue(battle){
+  const commands=battle.commands;
+  const active=commands.active;
+  if(active){
+    const unit=queueUnit(battle,active.unitId);
+    if(canOrder(unit)&&unit.queueId===active.id){
+      if(commandInProgress(battle,active,unit)){
+        if(battle.time<active.deadline)return;
+        abandonCommand(unit);
+        battle.events.push(`佇列命令「${QUEUE_ACTIONS[active.kind]}」逾時，部隊已停止執行。`);
+      }else unit.queueId=null;
+    }
+    commands.active=null;
+  }
+  const entry=commands.pending[0];
+  if(!entry)return;
+  const kind=QUEUE_ACTIONS[entry.kind];
+  if(!validCommand(battle,entry)){
+    commands.pending.shift();
+    battle.events.push(`略過佇列命令「${kind}」。部隊、目標或原陣位已不可用。`);
+    return;
+  }
+  if(commandWaiting(battle,entry))return;
+  commands.pending.shift();
+  const unit=queueUnit(battle,entry.unitId);
+  if(!startCommand(battle,entry,unit)){
+    if(entry.kind!=="return")battle.events.push(`略過佇列命令「${kind}」。目前無法執行。`);
+    return;
+  }
+  unit.queueId=entry.id;
+  commands.active={...entry,deadline:battle.time+45};
+  battle.events.push(`佇列開始執行「${kind}」。`);
+}
+function commandPreviews(battle){
+  const {active,pending}=battle.commands;
+  const endpoints=new Map();
+  return (active?[active,...pending]:pending).map(entry=>{
+    const unit=queueUnit(battle,entry.unitId);
+    if(!canOrder(unit))return {entry,points:[]};
+    const start=endpoints.get(unit.id)||{x:unit.x,y:unit.y};
+    const home=formationHome(unit);
+    const target=queuedTarget(battle,entry);
+    let path;
+    switch(entry.kind){
+      case "return":path=landPath(start,home);break;
+      case "flank":path=planFlank(unit,start,entry.point)||[entry.point];break;
+      case "attack":
+      case "skill":path=target?.hp>0?[{x:target.x,y:target.y}]:[];break;
+      default:path=landPath(start,entry.point);
+    }
+    if(entry===active){
+      const actual=marchPath(unit);
+      if(actual.length)path=actual;
+    }
+    const rejoins=home&&["skill","attack","flank"].includes(entry.kind);
+    const last=path.at(-1)||start;
+    if(rejoins)path=[...path,...(groundPoint(last)?landPath(last,home):[home])];
+    endpoints.set(unit.id,path.at(-1)||start);
+    return {entry,points:[start,...path]};
   });
 }
 const RECOVERY = [
@@ -1023,6 +1194,7 @@ function renderMap(phase){
   $("map").classList.remove("paused","box-mode");
   mapPieces.clear();
   $("unit-route").setAttribute("hidden","");
+  $("queue-route").setAttribute("hidden","");
   for(const button of document.querySelectorAll(".marker")){
     const id=button.dataset.place;
     button.setAttribute("aria-pressed",String(id===place));
@@ -1080,6 +1252,8 @@ function beginBattleView(){
   boxMode=false;
   skillAim=null;
   soloAim=null;
+  queueMode=false;
+  queuePreviewId=null;
   clearSelectionBox();
   orderMode="move";
   mapFeedback="";
@@ -1092,7 +1266,10 @@ function toggleBattle(){
   if(state?.phase!=="battle")return;
   isPaused=!isPaused;
   if(isPaused)stopBattleClock();
-  else battleTimer=setInterval(updateBattle,BATTLE_TICK*1000);
+  else{
+    queueMode=false;
+    battleTimer=setInterval(updateBattle,BATTLE_TICK*1000);
+  }
   updateBattleView();
 }
 function updateBattle(){
@@ -1178,6 +1355,7 @@ function renderBattle(selected){
         <small id="unit-skill-state" aria-live="polite"></small>
       </section>
     </div>
+    ${commandQueuePanel()}
     <details class="counter-guide"><summary>兵種克制</summary>
       <ul><li>槍兵打騎兵傷害 +50%。騎兵打槍兵傷害 −25%。</li><li>騎兵打弓兵傷害 +45%。</li><li>弓兵打輕步兵傷害 +25%。攻擊盾兵時傷害 −35%。</li></ul>
     </details>
@@ -1211,6 +1389,11 @@ function selectedFighter(){
   return state.battle.units.find(unit=>selectedUnits.has(unit.id)&&controllable(unit))||null;
 }
 function queueFieldSkill(id,targetId){
+  if(queueMode){
+    if(queueFieldOrder(id,"skill",{targetId}))skillAim=null;
+    updateBattleView();
+    return;
+  }
   const battle=state.battle;
   const unit=battle.units.find(item=>item.id===id);
   if(issueUnitSkill(battle,id,targetId)){
@@ -1257,7 +1440,7 @@ function renderUnitControls(selection,battle){
     const text=label?(isPaused?pending:label)+" · 原陣位保留":
       canReturnToFormation(unit)?"已離陣 · 原陣位保留":unit.march?"跟隨原隊伍":"原陣位";
     setText("solo-status",text);
-    $("solo-controls").querySelector("[data-action=solo-return]").disabled=!canReturnToFormation(unit)||kind==="return";
+    $("solo-controls").querySelector("[data-action=solo-return]").disabled=!queueMode&&(!canReturnToFormation(unit)||kind==="return");
     for(const button of $("solo-controls").querySelectorAll("[aria-pressed]")){
       button.setAttribute("aria-pressed",String(button.dataset.action==="solo-"+soloAim?.kind));
     }
@@ -1272,13 +1455,15 @@ function renderUnitControls(selection,battle){
   setText("unit-skill-kind",KINDS[ARMS[unit.arm].kind]);
   setText("unit-skill-hint",skill.hint+` 冷卻 ${skill.cooldown} 秒。`);
   setText("unit-skill-action",aiming?"點選敵軍目標":skill.reach?"選擇技能目標":"下達技能命令");
-  $("unit-skill-action").disabled=aiming||Boolean(unit.pendingSkill)||cooldown>0;
+  $("unit-skill-action").disabled=aiming||(!queueMode&&(Boolean(unit.pendingSkill)||cooldown>0));
   $("cancel-unit-skill").hidden=!aiming&&!unit.pendingSkill;
   setText("unit-skill-state",unit.pendingSkill?(isPaused?"已排定 · 等待繼續戰鬥":"已排定 · 等待執行"):aiming?"點地圖上的敵軍。":effect?`效果 ${effect} 秒 · 冷卻 ${cooldown} 秒`:cooldown?`冷卻 ${cooldown} 秒`:"技能可用");
 }
 function orderSquads(x,y,position){
   if(soloAim?.kind==="flank"){
-    if(issueFlank(state.battle,soloAim.id,{x,y})){
+    if(queueMode){
+      if(queueFieldOrder(soloAim.id,"flank",{point:{x,y},place:position}))soloAim=null;
+    }else if(issueFlank(state.battle,soloAim.id,{x,y})){
       soloAim=null;
       mapFeedback=`已排定繞翼，抵達後短暫布防再歸隊。${isPaused?"繼續戰鬥後執行。":""}`;
     }else mapFeedback="側翼沒有可通行的路線。請在原陣型的同側選開闊陸地。";
@@ -1286,6 +1471,11 @@ function orderSquads(x,y,position){
     return;
   }
   if(soloAim?.kind==="attack"){mapFeedback="請點選要出擊的敵軍。";updateBattleView();return;}
+  if(queueMode&&orderMode!=="focus"){
+    queueFieldOrder(selectedFighter()?.id,orderMode,{point:{x,y},place:position});
+    updateBattleView();
+    return;
+  }
   skillAim=null;
   const type=formationChoice();
   const ordered=orderMode==="focus"?0:issueGroupOrder(state.battle,selectedUnits,orderMode,x,y,type);
@@ -1299,6 +1489,11 @@ function orderSquads(x,y,position){
 }
 function focusEnemy(id){
   const unit=selectedFighter();
+  if(queueMode){
+    if(queueFieldOrder(unit?.id,"attack",{targetId:id}))soloAim=null;
+    updateBattleView();
+    return;
+  }
   const ordered=issueFocus(state.battle,selectedUnits,id);
   const target=state.battle.units.find(unit=>unit.id===id);
   if(ordered)soloAim=null;
@@ -1390,6 +1585,7 @@ function updateBattleView(){
   const values={grain:battle.grain,silver:battle.silver,troops:battle.units.filter(controllable).reduce((total,item)=>total+item.strength,0),trust:state.trust,wall:Math.ceil(battle.wall/16)};
   for(const [key] of STATS)setText("stat-"+key,values[key]);
   renderPieces(battle);
+  renderCommandQueue(battle);
 }
 function squadLabel(unit){
   const faction=unit.side==="home"?"荊州":unit.side==="ally"?"江東":"";
@@ -1554,6 +1750,10 @@ mapElement.addEventListener("dragstart",event=>{
   if(state?.phase==="battle")event.preventDefault();
 });
 function battleCommand(action,id){
+  if(action.startsWith("queue-")){
+    queueBattleAction(action,id);
+    return;
+  }
   if(action==="post"){
     const post=POSTS[id];
     orderSquads(post.x,post.y,post.name);
@@ -1582,7 +1782,9 @@ function battleCommand(action,id){
     mapFeedback=!soloAim?"已取消指定單兵命令。":kind==="attack"?"點選敵軍。目標撤出或出擊逾時後，這支部隊會自動歸隊。":"點選側翼陸地。部隊抵達後會短暫布防，再回原陣位。";
   }else if(action==="solo-return"){
     const unit=selectedFighter();
-    if(unit&&issueReturn(state.battle,unit.id)){
+    if(unit&&queueMode){
+      if(queueFieldOrder(unit.id,"return")){skillAim=null;soloAim=null;}
+    }else if(unit&&issueReturn(state.battle,unit.id)){
       skillAim=null;
       soloAim=null;
       mapFeedback=isPaused?"已排定歸隊。繼續戰鬥後回到原陣位。":"部隊正返回原陣位。";
@@ -1633,6 +1835,90 @@ document.addEventListener("keydown",event=>{
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden&&state?.phase==="battle"&&!isPaused)toggleBattle();
 });
+let queueMode=false, queuePreviewId=null;
+
+function commandQueuePanel(){
+  return `<section class="command-queue" aria-labelledby="queue-title">
+    <div class="queue-head"><h3 id="queue-title">命令佇列</h3><button id="queue-toggle" type="button" data-action="queue-toggle" aria-pressed="false">加入佇列</button></div>
+    <p id="queue-hint"></p>
+    <p id="queue-current" aria-live="polite" hidden></p>
+    <ol id="queue-list" aria-label="命令執行順序"></ol>
+    <button type="button" class="queue-show-all" id="queue-show-all" data-action="queue-all" hidden>顯示全部路線</button>
+  </section>`;
+}
+function queueFieldOrder(unitId,kind,extra={}){
+  const entry=isPaused&&addCommand(state.battle,{unitId,kind,...extra});
+  if(!entry){
+    mapFeedback="無法排入這項命令。請確認是單一部隊，且地點、目標或原陣位可用。";
+    return false;
+  }
+  queuePreviewId=entry.id;
+  mapFeedback=`已加入「${QUEUE_ACTIONS[kind]}」。`;
+  return true;
+}
+function renderCommandQueue(battle){
+  const {active,pending}=battle.commands;
+  const current=active?[active,...pending]:pending;
+  if(queuePreviewId&&!current.some(entry=>entry.id===queuePreviewId))queuePreviewId=null;
+  const toggle=$("queue-toggle");
+  toggle.setAttribute("aria-pressed",String(queueMode));
+  toggle.disabled=!isPaused;
+  setText("queue-hint",queueMode?"已開啟。單選一支部隊再下令，命令會加入清單。":
+    isPaused?"開啟「加入佇列」即可以清單順序排令。":"暫停後可新增、調整或取消個別命令。");
+  const first=pending[0], cooldown=!active&&commandWaiting(battle,first);
+  $("queue-current").hidden=!active&&!cooldown;
+  if(active||cooldown)setText("queue-current",active?`執行中 · ${QUEUE_ACTIONS[active.kind]}`:`等待技能冷卻 · ${cooldown} 秒`);
+  const list=$("queue-list");
+  const signature=[active?.id,queuePreviewId,isPaused,...pending.map(entry=>entry.id)].join("/");
+  if(list.dataset.signature!==signature){
+    list.dataset.signature=signature;
+    list.innerHTML=current.map((entry,index)=>{
+      const unit=queueUnit(battle,entry.unitId), target=queuedTarget(battle,entry);
+      const inProgress=entry===active, position=pending.indexOf(entry);
+      const action=entry.kind==="skill"?UNIT_SKILLS[unit?.arm]?.name||"技能":QUEUE_ACTIONS[entry.kind];
+      const targetName=target?ARMS[target.arm].name:entry.place||"";
+      const label=`第 ${index+1} 項 ${action}`;
+      return `<li class="queue-row ${inProgress?"queue-active":""}">
+        <button type="button" class="queue-preview" data-action="queue-preview" data-id="${entry.id}" aria-pressed="${entry.id===queuePreviewId}" aria-label="${label} 路線">
+          <b>${index+1} · ${action}${targetName?` · ${targetName}`:""}</b><small>${unit?squadLabel(unit):"部隊已離場"}</small>
+        </button>
+        <div class="queue-edits">
+          <button type="button" data-action="queue-up" data-id="${entry.id}" aria-label="${label} 前移" title="前移" ${!isPaused||inProgress||position===0?"disabled":""}>↑</button>
+          <button type="button" data-action="queue-down" data-id="${entry.id}" aria-label="${label} 後移" title="後移" ${!isPaused||inProgress||position===pending.length-1?"disabled":""}>↓</button>
+          <button type="button" data-action="queue-cancel" data-id="${entry.id}" aria-label="取消${label}" title="取消" ${!isPaused?"disabled":""}>×</button>
+        </div>
+      </li>`;
+    }).join("");
+  }
+  $("queue-show-all").hidden=!queuePreviewId;
+  const svg=$("queue-route");
+  svg.toggleAttribute("hidden",!current.length);
+  if(!current.length)return;
+  svg.innerHTML=commandPreviews(battle).map(({entry,points},index)=>{
+    if(!points.length||(queuePreviewId&&entry.id!==queuePreviewId))return "";
+    const destination=points.at(-1);
+    const line=points.map(point=>`${point.x},${point.y}`).join(" ");
+    return `<g class="${entry===active?"running":""}"><polyline points="${line}"/><circle cx="${destination.x}" cy="${destination.y}" r="1.52"/><text x="${destination.x}" y="${destination.y}">${index+1}</text></g>`;
+  }).join("");
+}
+function queueBattleAction(action,id){
+  const numeric=Number(id);
+  if(action==="queue-toggle"){
+    if(!isPaused)return;
+    queueMode=!queueMode;
+    skillAim=null;
+    soloAim=null;
+    mapFeedback=queueMode?"單選部隊，再下令加入佇列。":"已切回直接下令。";
+  }else if(action==="queue-preview"||action==="queue-all"){
+    queuePreviewId=action==="queue-all"||queuePreviewId===numeric?null:numeric;
+    mapFeedback=queuePreviewId?"路線依目前地形、目標位置與原陣位預估。":"顯示佇列的全部路線。";
+  }else if(isPaused&&action==="queue-cancel"){
+    if(cancelCommand(state.battle,numeric))mapFeedback="已取消這項命令。";
+  }else if(isPaused&&(action==="queue-up"||action==="queue-down")){
+    if(moveCommand(state.battle,numeric,action==="queue-up"?-1:1))mapFeedback="已調整命令順序。";
+  }
+  updateBattleView();
+}
 function renderRecovery(selected){
   $("command").innerHTML=head(selected.name+" · "+selected.character,"渡口守住了","敵軍撤退，南岸道路已經打通。決定如何安置百姓與恢復渡口。")+
   `<div class="actions">${RECOVERY.map(item=>actionButton(item,"recover",{disabled:!canPay(state,item.cost),tag:canPay(state,item.cost)?"":"資源不足"})).join("")}</div>`;
