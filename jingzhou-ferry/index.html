@@ -185,6 +185,22 @@ button.battle-unit.hostile{cursor:crosshair}
 .town-sprite i{position:absolute;left:8px;right:8px;top:13px;height:8px;background:#b67446;border:1px solid #744c3a;border-radius:2px}
 .town-sprite i::before{content:"";position:absolute;left:3px;right:3px;bottom:0;height:5px;background:#573b30;border-radius:4px 4px 0 0}
 .quick-posts .city-order{border-color:#a6885c;background:#f2e4c8}
+.town-map[data-owner=ally]>strong,.city-outcome [data-owner=ally]{background:#e4edce}
+.town-map[data-owner=enemy]>strong,.city-outcome [data-owner=enemy]{background:#f6d3c7;color:#742e2a}
+.town-map[data-owner=enemy] .town-sprite{background:#efc5bb}
+.city-battle{margin:9px 0;background:#f5ead2;border:1px solid #d4c2a0;border-radius:8px;padding:8px}
+.city-battle h3{font:850 1.05rem var(--serif);margin:0 0 6px}
+.city-battle-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.city-card{display:grid;gap:2px;border:1px solid #b9b795;border-radius:7px;padding:5px;background:#f0efd9}
+.city-card[data-owner=enemy]{background:#f8e0d5;border-color:#ca9283}
+.city-card.under-attack{border-color:#a96a42}
+.city-card small{font-size:.71rem;line-height:1.26;color:#5e563f}
+.city-card progress{inline-size:100%;block-size:.54rem;accent-color:#4e7147}
+.city-card[data-owner=enemy] progress{accent-color:#a74d3b}
+.city-card button,.city-resolution button{font-size:.82rem;font-weight:750;border:1px solid #9e8c65;border-radius:5px;background:#fff3d4;padding:2px}
+.city-resolution{margin-top:5px}.city-resolution p{font-size:.8rem;margin:0 0 3px}
+.city-outcome{display:flex;flex-wrap:wrap;gap:4px;margin:7px 0}
+.city-outcome span{font-size:.78rem;padding:3px 5px;border-radius:5px}
 @media(max-width:740px){.town-sprite{transform:scale(.82);transform-origin:bottom center}.marker.town-map{gap:1px}}</style>
 </head>
 <body>
@@ -243,7 +259,7 @@ button.battle-unit.hostile{cursor:crosshair}
       <li>選擇身分。每個身分都有專屬的籌糧、請援與守渡指令。</li>
       <li>籌糧與江東請援各最多兩道命令。江東信任達 60，可在第二波得到 4 隊援軍。達 35，可在第三波得到 2 隊。其後可與鮮卑、百越、羅馬和波斯分別締約。</li>
       <li>開戰時先暫停。拖曳框選，或按住 Shift 點選可增減部隊。觸控先點「框選」。用「儲存編隊」綁定編號，再按編號喚回。</li>
-      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>暫停後開啟「加入佇列」並單選部隊下令。用「與上一批同步」合併相鄰批次。同批同步開始，全部完成才到下一批。點命令可預覽路線，箭頭可重排批次，「拆批」可分開命令，也可逐項取消。</li>
+      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>在城池戰況點「駐軍」守城，敵佔城池則可下令「攻城」。公安供糧並掌江東水路，江陵與夷陵分別關係羅馬與波斯來援。</li><li>暫停後開啟「加入佇列」並單選部隊下令。用「與上一批同步」合併相鄰批次。同批同步開始，全部完成才到下一批。點命令可預覽路線，箭頭可重排批次，「拆批」可分開命令，也可逐項取消。</li>
     </ol>
     <button class="large">回到戰場</button>
   </form>
@@ -292,10 +308,10 @@ const WAVES = [
   {at:52, grain:8, name:"北軍總攻", warning:"北軍從棧橋、南灘兩路進攻。", groups:["bridge","flank","bridge","flank","bridge"]}
 ];
 const CITIES = {
-  city:{name:"江陵城",x:25,y:23,markerY:28,note:"江陵城是守軍後方，也是撤離百姓的收容地。"},
-  yiling:{name:"夷陵城",x:14,y:28,note:"夷陵城扼守西側山道。戰前可派駐守備，為渡口增兵並加固防線。",
+  city:{name:"江陵城",x:25,y:23,wall:74,markerY:28,aid:"羅馬",note:"江陵城是守軍後方。守住江陵古道，羅馬援軍才能入境。"},
+  yiling:{name:"夷陵城",x:14,y:28,wall:58,aid:"波斯",note:"夷陵城扼守西側山道與波斯援軍的入境路線。",
     supply:{id:"yilingGarrison",icon:"城",name:"夷陵整備",detail:"花費 8 錢，增援 1 隊並提高 1 點防線。",cost:{silver:8},gain:{troops:1,wall:1}}},
-  gongan:{name:"公安城",x:29,y:57,note:"公安城靠近南岸糧道。戰前可調運軍糧，戰時可布防看守南路。",
+  gongan:{name:"公安城",x:29,y:57,wall:56,aid:"江東",note:"公安城掌管戰時軍糧與江東水路。駐軍可增加補給。",
     supply:{id:"gonganGrain",icon:"糧",name:"公安調糧",detail:"花費 6 錢，從公安調入 15 糧。",cost:{silver:6},gain:{grain:15}}}
 };
 const POSTS = {
@@ -420,7 +436,8 @@ function createBattle(state,aid){
   const deployments=FACTIONS.filter(faction=>pactStance(state.pacts,faction)!=="absent");
   const battle={time:0,wave:0,units:[],marches:[],commands:{sequence:0,batchSequence:0,pending:[],active:[],activeSize:0},sequence:0,grain:state.grain,silver:state.silver,
     wall:state.wall*16,maxWall:state.wall*16,rations:true,aid,role:state.role,scout:state.scout,
-    allySpawned:false,allyLanded:0,raids:new Set(),deployments,pacts:state.pacts,events:[],result:null};
+    allySpawned:false,allyLanded:0,raids:new Set(),deployments,pacts:state.pacts,events:[],result:null,
+    cities:createCities(),cityRaids:new Set(),supplyAt:12};
   const slots=[[33,31,"pike",""],[22,35,"bow","北陣"],[34,46,"guard",""],[22,49,"bow","南陣"]];
   slots.forEach(([x,y,arm,formation],index)=>{
     const strength=Math.floor(state.troops/slots.length)+(index<state.troops%slots.length?1:0);
@@ -456,6 +473,7 @@ function issueOrder(battle,id,mode,x,y){
   if(battle.result||!canOrder(unit)||!["move","guard"].includes(mode)||!isGround(x,y))return false;
   unit.queueId=null;
   unit.march=null;
+  unit.cityOrder=null;
   unit.solo=null;
   unit.pendingSkill=null;
   unit.focus=null;
@@ -501,6 +519,7 @@ function issueFocus(battle,ids,targetId){
   for(const [index,unit] of units.entries()){
     unit.queueId=null;
     unit.march=null;
+    unit.cityOrder=null;
     unit.solo=units.length===1&&unit.assignment?{kind:"attack",until:battle.time+15}:null;
     unit.pendingSkill=null;
     breakStance(unit);
@@ -538,6 +557,7 @@ function issueUnitSkill(battle,id,targetId=null){
   unit.queueId=null;
   unit.march=null;
   unit.solo=unit.assignment?{kind:"skill"}:null;
+  unit.cityOrder=null;
   unit.pendingSkill={targetId,expires:battle.time+13};
   unit.path=[];
   unit.focus=null;
@@ -624,7 +644,9 @@ function launchWave(battle){
     unit.boat=flank;
     unit.disembark=flank?2:0;
   });
-  if(battle.aid.size&&battle.aid.wave+1===battle.wave){
+}
+function launchJiangdong(battle){
+  if(!battle.allySpawned&&battle.aid.size&&battle.aid.wave+1<=battle.wave&&!blockedAidRoute(battle,"jiangdong")){
     battle.allySpawned=true;
     const landings=[{x:27,y:53},{x:35,y:55},{x:24,y:60},{x:42,y:59}];
     for(let i=0;i<battle.aid.size;i++){
@@ -637,7 +659,7 @@ function launchWave(battle){
 }
 function launchRaids(battle){
   for(const raid of battle.deployments){
-    if(battle.raids.has(raid.side)||battle.time+.0001<raid.at)continue;
+    if(battle.raids.has(raid.side)||battle.time+.0001<raid.at||blockedAidRoute(battle,raid.side))continue;
     battle.raids.add(raid.side);
     const stance=pactStance(battle.pacts,raid);
     for(const [index,{x,y}] of raid.entry.entries()){
@@ -658,7 +680,9 @@ function tickBattle(battle,elapsed){
   if(battle.result)return;
   battle.time+=elapsed;
   if(battle.wave<WAVES.length&&battle.time+0.0001>=WAVES[battle.wave].at)launchWave(battle);
+  launchJiangdong(battle);
   launchRaids(battle);
+  startCityRaids(battle);
   tickCommandQueue(battle);
   tickFormations(battle,elapsed);
   const living=battle.units.filter(unit=>unit.hp>0);
@@ -703,7 +727,7 @@ function tickBattle(battle,elapsed){
         if(d<gap){gap=d;target=rival;}
       }
     }
-    const attacksWall=hostile&&!target&&distance(unit,POSTS.ferry)<=Math.min(arm.reach,4.7);
+    const attacksWall=hostile&&!unit.cityTarget&&!target&&distance(unit,POSTS.ferry)<=Math.min(arm.reach,4.7);
     if((target||attacksWall)&&unit.cooldown<=battle.time){
       const guarding=!hostile&&unit.mode==="guard";
       const bonus=hostile?1:(guarding?1.18:1)*(battle.rations?1:.7)*(unit.buff>battle.time?1.7:1);
@@ -719,9 +743,11 @@ function tickBattle(battle,elapsed){
       nextWaypoint(unit,unit.path[0],elapsed,pace);
     }
   }
-  const scheduledAid=(battle.aid.size&&!battle.allySpawned)||battle.deployments.some(raid=>battle.pacts[raid.side]==="ally"&&!battle.raids.has(raid.side));
+  updateCities(battle,elapsed);
+  const scheduledAid=(battle.aid.size&&!battle.allySpawned&&!blockedAidRoute(battle,"jiangdong"))||
+    battle.deployments.some(raid=>battle.pacts[raid.side]==="ally"&&!battle.raids.has(raid.side)&&!blockedAidRoute(battle,raid.side));
   if(battle.wall<=0||(!battle.units.some(unit=>unit.hp>0&&unit.stance==="ally")&&!scheduledAid))battle.result="lost";
-  else if(battle.wave===WAVES.length&&battle.raids.size===battle.deployments.length&&!battle.units.some(unit=>unit.hp>0&&(isHostile(unit)||unit.joining)))battle.result="won";
+  else if(battle.time+.0001>=CITY_OPERATION_END&&resolutionReady(battle))battle.result="won";
 }
 function finishBattle(state){
   const battle=state.battle;
@@ -729,7 +755,7 @@ function finishBattle(state){
   const troops=battle.units.filter(controllable).reduce((count,unit)=>count+unit.strength,0);
   return {...state,result:battle.result,grain:battle.grain,silver:battle.silver,
     wall:Math.ceil(battle.wall/16),troops,phase:won?"recovery":"ending",
-    log:[...state.log,won?"各路敵軍退去，糧道與百姓的退路保住了。":"渡口失守，殘軍沿南岸退入江陵。"]};
+    log:[...state.log,won?"渡口守住了。各城目前的控制權已記入戰報。":"渡口失守，守軍沿南岸撤退。"]};
 }
 const FORMATIONS={
   shield:{name:"盾槍陣",hint:"盾兵在前、槍兵護翼、弓兵在後，騎兵殿後。"},
@@ -841,6 +867,10 @@ function restyleFormation(battle,ids,type){
   const units=battle.units.filter(unit=>ids.has(unit.id)&&controllable(unit));
   if(units.length<2||battle.result)return 0;
   const march=units[0].assignment;
+  if(march?.cityDuty&&units.every(unit=>unit.assignment===march)){
+    const {id,kind}=march.cityDuty;
+    if(cityCommandAllowed(battle,id,kind))return issueCityOrder(battle,ids,id,kind,type);
+  }
   if(march&&march.phase!=="settled"&&units.every(unit=>unit.assignment===march)){
     return issueFormation(battle,units,march.mode,march.requested,type);
   }
@@ -871,6 +901,7 @@ function canReturnToFormation(unit){
 function beginReturn(unit){
   if(!formationHome(unit))return false;
   unit.march=null;
+  unit.cityOrder=null;
   unit.pendingSkill=null;
   unit.focus=null;
   unit.path=[];
@@ -896,6 +927,9 @@ function closeReturningSlot(battle,unit,elapsed,pace){
   Object.assign(unit,home);
   const assignment=unit.assignment;
   unit.solo=null;
+  if(assignment.cityDuty&&cityCommandAllowed(battle,assignment.cityDuty.id,assignment.cityDuty.kind)){
+    unit.cityOrder={...assignment.cityDuty};
+  }
   if(assignment.phase==="settled")unit.mode=assignment.mode==="guard"?"guard":"idle";
   else{unit.march=assignment;unit.mode="forming";}
   battle.events.push(`${ARMS[unit.arm].name}已回到原陣位。`);
@@ -977,7 +1011,113 @@ function tickFormations(battle,elapsed){
     return !finished;
   });
 }
-const QUEUE_ACTIONS={move:"移動",guard:"布防",flank:"繞翼",attack:"出擊",skill:"技能",return:"歸隊"};
+const CITY_RAIDS=[
+  {id:"yiling",at:12,from:[{x:5,y:20},{x:8,y:17}]},
+  {id:"city",at:24,from:[{x:22,y:11},{x:29,y:12}]},
+  {id:"gongan",at:36,from:[{x:12,y:64},{x:17,y:65}]}
+];
+const AID_ROUTES={jiangdong:"gongan",rome:"city",persia:"yiling"};
+const CITY_OPERATION_END=82;
+
+function createCities(){
+  return Object.fromEntries(Object.entries(CITIES).map(([id,city])=>[
+    id,{owner:"ally",wall:city.wall,garrison:0,pressure:0}
+  ]));
+}
+function blockedAidRoute(battle,side){
+  const id=AID_ROUTES[side];
+  return id&&battle.cities[id].owner==="enemy"?CITIES[id].name:"";
+}
+function startCityRaids(battle){
+  for(const raid of CITY_RAIDS){
+    if(battle.cityRaids.has(raid.id)||battle.time+.0001<raid.at)continue;
+    battle.cityRaids.add(raid.id);
+    const city=CITIES[raid.id];
+    for(const [index,point] of raid.from.entries()){
+      const troop=makeUnit(battle,"enemy",index?"enemyShield":"foe",point.x,point.y);
+      troop.cityTarget=raid.id;
+      troop.path=[{x:city.x+(index?1.5:-1.5),y:city.y}];
+    }
+    battle.events.push(`北軍分兵進攻${city.name}。`);
+  }
+}
+function cityCommandAllowed(battle,id,kind){
+  const city=battle.cities[id];
+  return Boolean(city&&(kind==="garrison"?city.owner==="ally":kind==="siege"&&city.owner==="enemy"));
+}
+function issueCityOrder(battle,ids,id,kind,formation){
+  if(!cityCommandAllowed(battle,id,kind))return 0;
+  const city=CITIES[id];
+  const units=battle.units.filter(unit=>ids.has(unit.id)&&controllable(unit));
+  const ordered=issueGroupOrder(battle,new Set(units.map(unit=>unit.id)),"guard",city.x,city.y,formation);
+  if(ordered)for(const unit of units){
+    unit.cityOrder={id,kind};
+    if(unit.march)unit.march.cityDuty={id,kind};
+  }
+  return ordered;
+}
+function changeCityOwner(battle,id,owner){
+  const status=battle.cities[id], city=CITIES[id];
+  status.owner=owner;
+  status.wall=Math.ceil(city.wall*.55);
+  const route=Object.entries(AID_ROUTES).find(([,routeId])=>routeId===id)?.[0];
+  const army={jiangdong:"江東",rome:"羅馬",persia:"波斯"}[route];
+  if(owner==="enemy"){
+    status.garrison=0;
+    for(const unit of battle.units.filter(unit=>unit.cityTarget===id))unit.path=[];
+    battle.events.push(`${city.name}失守，${army}援軍的入境路線受阻。${id==="gongan"?" 公安補給中斷。":""}`);
+  }else{
+    status.pressure=0;
+    for(const unit of battle.units){
+      if(unit.cityOrder?.id===id&&unit.cityOrder.kind==="siege")unit.cityOrder.kind="garrison";
+      if(unit.assignment?.cityDuty?.id===id&&unit.assignment.cityDuty.kind==="siege")unit.assignment.cityDuty.kind="garrison";
+    }
+    battle.events.push(`我軍攻回${city.name}。${army}援軍路線恢復。${id==="gongan"?" 公安補給恢復。":""}`);
+  }
+}
+function recoveryOptions(state){
+  if(!state.battle)return RECOVERY;
+  const refuge=Object.entries(CITIES).find(([id])=>state.battle.cities[id].owner==="ally")?.[1];
+  return RECOVERY.map(action=>action.id!=="relocate"?action:{
+    ...action,
+    name:refuge?`護送百姓入${refuge.name}`:"護送百姓往南",
+    detail:"派尚可出航的糧船疏運百姓。",
+    result:refuge?`撤離的百姓在${refuge.name}暫時安頓。`:"百姓搭糧船沿南岸撤離。"
+  });
+}
+function updateCities(battle,elapsed){
+  for(const [id,city] of Object.entries(CITIES)){
+    const status=battle.cities[id];
+    const defenders=battle.units.filter(unit=>unit.cityOrder?.id===id&&controllable(unit)&&
+      unit.mode==="guard"&&distance(unit,city)<=12);
+    const army=defenders.filter(unit=>unit.cityOrder.kind===(status.owner==="ally"?"garrison":"siege"));
+    const strength=army.reduce((sum,unit)=>sum+unit.strength,0);
+    const enemy=battle.units.filter(unit=>unit.hp>0&&unit.cityTarget===id&&distance(unit,city)<=5.6);
+    status.garrison=status.owner==="ally"?strength:0;
+    status.pressure=status.owner==="ally"?enemy.length:strength;
+    if(status.owner==="ally"){
+      if(enemy.length)status.wall-=enemy.length*5.7*elapsed/(1+strength*.85);
+      else if(strength)status.wall=Math.min(city.wall,status.wall+1.5*elapsed);
+    }else if(strength)status.wall-=strength*6.7*elapsed/(1+enemy.length*.35);
+    if(status.wall<=0)changeCityOwner(battle,id,status.owner==="ally"?"enemy":"ally");
+  }
+  if(battle.time+.0001>=battle.supplyAt){
+    battle.supplyAt+=12;
+    const depot=battle.cities.gongan;
+    if(depot.owner==="ally"){
+      const supply=depot.garrison?5:3;
+      battle.grain+=supply;
+      battle.events.push(`公安城運來 ${supply} 糧。`);
+    }
+  }
+}
+function resolutionReady(battle){
+  return battle.wave===WAVES.length&&battle.cityRaids.size===CITY_RAIDS.length&&
+    battle.deployments.every(raid=>battle.raids.has(raid.side)||blockedAidRoute(battle,raid.side))&&
+    !(battle.aid.size&&!battle.allySpawned&&!blockedAidRoute(battle,"jiangdong"))&&
+    !battle.units.some(unit=>unit.hp>0&&(unit.joining||(unit.side==="ally"&&unit.boat)||(isHostile(unit)&&!unit.cityTarget)));
+}
+const QUEUE_ACTIONS={move:"移動",guard:"布防",flank:"繞翼",attack:"出擊",skill:"技能",return:"歸隊",garrison:"駐軍",siege:"攻城"};
 const QUEUE_LIMIT=20;
 
 function queueUnit(battle,id){return battle.units.find(unit=>unit.id===id);}
@@ -985,6 +1125,7 @@ function queuedTarget(battle,entry){return queueUnit(battle,entry.targetId);}
 function validCommand(battle,entry){
   const unit=queueUnit(battle,entry.unitId);
   if(!canOrder(unit))return false;
+  if(entry.kind==="garrison"||entry.kind==="siege")return cityCommandAllowed(battle,entry.cityId,entry.kind);
   if(entry.kind==="skill"){
     const skill=unitSkill(unit);
     return Boolean(skill&&(!skill.reach||canTargetSkill(skill,queuedTarget(battle,entry))));
@@ -1040,6 +1181,7 @@ function splitCommandBatch(battle,id){
 }
 function abandonCommand(unit){
   unit.queueId=null;
+  unit.cityOrder=null;
   if(beginReturn(unit))return;
   unit.focus=null;
   unit.pendingSkill=null;
@@ -1066,6 +1208,7 @@ function commandWaiting(battle,entry){
     Math.ceil(unit.skillReady-battle.time):0;
 }
 function startCommand(battle,entry,unit){
+  if(entry.kind==="garrison"||entry.kind==="siege")return issueCityOrder(battle,new Set([unit.id]),entry.cityId,entry.kind)>0;
   if(entry.kind==="return")return issueReturn(battle,unit.id);
   if(entry.kind==="skill")return issueUnitSkill(battle,unit.id,entry.targetId);
   if(entry.kind==="flank")return issueFlank(battle,unit.id,entry.point);
@@ -1073,6 +1216,10 @@ function startCommand(battle,entry,unit){
   return issueOrder(battle,unit.id,entry.kind,entry.point.x,entry.point.y);
 }
 function commandInProgress(battle,entry,unit){
+  if(entry.kind==="garrison"||entry.kind==="siege"){
+    return cityCommandAllowed(battle,entry.cityId,entry.kind)&&Boolean(unit.cityOrder)&&
+      (entry.kind==="siege"||unit.mode==="moving"||Boolean(unit.march));
+  }
   if(entry.kind==="skill"){
     return Boolean(unit.pendingSkill||unit.solo||
       Math.max(unit.shieldWall||0,unit.brace||0,unit.ambush||0)>battle.time);
@@ -1135,6 +1282,8 @@ function commandPreviews(battle){
     switch(entry.kind){
       case "return":path=landPath(start,home);break;
       case "flank":path=planFlank(unit,start,entry.point)||[entry.point];break;
+      case "siege":
+      case "garrison":path=landPath(start,CITIES[entry.cityId]);break;
       case "attack":
       case "skill":path=target?.hp>0?[{x:target.x,y:target.y}]:[];break;
       default:path=landPath(start,entry.point);
@@ -1203,7 +1352,7 @@ function move(state,type,id){
     return {...next,requisitioned:state.requisitioned||id==="requisition",used:[...state.used,id],log:[...state.log,`${action.name}。 ${changeText(state,next)}`]};
   }
   if(type==="recover"&&state.phase==="recovery"){
-    const action=RECOVERY.find(item=>item.id===id);
+    const action=recoveryOptions(state).find(item=>item.id===id);
     if(!action||!canPay(state,action.cost))return state;
     return {...tally(state,action),phase:"ending",ending:action.result,log:[...state.log,`${action.name}。${action.result}`]};
   }
@@ -1327,6 +1476,7 @@ function renderCityMarkers(battle){
     if(battle){marker.dataset.post=id;marker.removeAttribute("aria-pressed");}
     else delete marker.dataset.post;
   }
+  paintCityMarkers(state?.battle);
 }
 function beginBattleView(){
   stopBattleClock();
@@ -1372,11 +1522,7 @@ function updateBattle(){
     renderJournal();
   }
   if(battle.result){
-    stopBattleClock();
-    state=finishBattle(state);
-    selectedUnits.clear();
-    clearSelectionBox();
-    render("title");
+    closeCityBattle();
     return;
   }
   const valid=new Set(battle.units.filter(controllable).map(unit=>unit.id));
@@ -1385,6 +1531,13 @@ function updateBattle(){
   if(soloAim&&!valid.has(soloAim.id))soloAim=null;
   if(!selectedUnits.size)writingGroup=false;
   updateBattleView();
+}
+function closeCityBattle(){
+  stopBattleClock();
+  state=finishBattle(state);
+  selectedUnits.clear();
+  clearSelectionBox();
+  render("title");
 }
 function renderPacts(selected,phase){
   const western=phase==="western";
@@ -1414,6 +1567,7 @@ function renderBattle(selected){
   $("command").innerHTML=head(selected.name+" · "+selected.character,"守住南岸渡口","拖曳框選友軍。按「儲存編隊」後選 1–4，之後點編號即可喚回全隊。")+
     `<div class="battle-brief"><div><b id="wave-label"></b><span class="battle-time" id="time-label" aria-label="交戰時間"></span></div><p id="wave-brief"></p><small id="aid-label"></small><div class="raid-status">${FACTIONS.map(raid=>`<span id="raid-${raid.side}" class="${raid.side}"></span>`).join("")}</div></div>
     <div class="meter battle-meter"><label for="defense"><span>渡口工事</span><span id="defense-label"></span></label><progress id="defense"></progress></div>
+    ${cityBattlePanel()}
     <div class="battle-order">
       <div id="unit-label" class="unit-label" aria-live="polite"></div>
       <div class="control-groups" role="group" aria-label="編隊">
@@ -1611,7 +1765,7 @@ function setText(id,value){const element=$(id);if(element.textContent!==value)el
 function updateBattleView(){
   const battle=state.battle, upcoming=WAVES[battle.wave], active=WAVES[battle.wave-1];
   const selection=battle.units.filter(unit=>selectedUnits.has(unit.id)&&controllable(unit));
-  const activeEnemies=battle.units.some(item=>isHostile(item)&&item.hp>0);
+  const activeEnemies=battle.units.some(item=>isHostile(item)&&!item.cityTarget&&item.hp>0);
   const nextIn=upcoming?Math.max(0,Math.ceil(upcoming.at-battle.time)):null;
   const seconds=Math.floor(battle.time+.0001);
   const raidWaiting=battle.deployments.find(raid=>!battle.raids.has(raid.side)&&raid.wave===battle.wave);
@@ -1626,7 +1780,8 @@ function updateBattleView(){
   setText("time-label",`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`);
   setText("wave-brief",`${countdown}${battle.wave&&!battle.rations?" 守軍缺糧，普通攻擊減弱。":""}`);
   const aid=battle.aid;
-  setText("aid-label",!aid.size?"江東未出兵":!battle.allySpawned?`江東 ${aid.size} 隊 · 第 ${aid.wave+1} 波抵達`:battle.allyLanded<aid.size?`江東 ${aid.size} 隊援軍正靠岸`:`江東 ${aid.size} 隊援軍已登岸`);
+  const eastBlocked=blockedAidRoute(battle,"jiangdong");
+  setText("aid-label",!aid.size?"江東未出兵":!battle.allySpawned?(eastBlocked?`江東 · ${eastBlocked}失守，援軍待命`:`江東 ${aid.size} 隊 · 第 ${aid.wave+1} 波抵達`):battle.allyLanded<aid.size?`江東 ${aid.size} 隊援軍正靠岸`:`江東 ${aid.size} 隊援軍已登岸`);
   $("defense").max=battle.maxWall;
   $("defense").value=battle.wall;
   setText("defense-label",`${Math.ceil(battle.wall)} / ${battle.maxWall}`);
@@ -1635,6 +1790,7 @@ function updateBattleView(){
     const stance=pactStance(battle.pacts,raid);
     const live=battle.units.filter(unit=>unit.side===raid.side&&unit.hp>0);
     let activity=`第 ${raid.wave} 波`;
+    if(!entered&&stance==="ally"&&blockedAidRoute(battle,raid.side))activity=`${blockedAidRoute(battle,raid.side)}失守，待命`;
     if(entered&&stance==="neutral")activity="外圍觀望";
     if(entered&&stance==="enemy")activity=live.length?`進攻中 ${live.length}`:"已擊退";
     if(entered&&stance==="ally")activity=live.some(unit=>unit.joining)?"前往集合點":live.length?`可指揮 ${live.length}`:"已撤出";
@@ -1673,6 +1829,7 @@ function updateBattleView(){
   const values={grain:battle.grain,silver:battle.silver,troops:battle.units.filter(controllable).reduce((total,item)=>total+item.strength,0),trust:state.trust,wall:Math.ceil(battle.wall/16)};
   for(const [key] of STATS)setText("stat-"+key,values[key]);
   renderPieces(battle);
+  renderCityBattle(battle,selection);
   renderCommandQueue(battle);
 }
 function squadLabel(unit){
@@ -1838,6 +1995,12 @@ mapElement.addEventListener("dragstart",event=>{
   if(state?.phase==="battle")event.preventDefault();
 });
 function battleCommand(action,id){
+  if(action==="city-duty"){orderCityDuty(id);return;}
+  if(action==="resolve-cities"&&resolutionReady(state.battle)){
+    state.battle.result="won";
+    closeCityBattle();
+    return;
+  }
   if(action.startsWith("queue-")){
     queueBattleAction(action,id);
     return;
@@ -2029,15 +2192,76 @@ function queueBattleAction(action,id){
   }
   updateBattleView();
 }
+function cityBattlePanel(){
+  return `<section class="city-battle" aria-labelledby="city-battle-title">
+    <h3 id="city-battle-title">城池戰況</h3>
+    <div class="city-battle-grid">${Object.entries(CITIES).map(([id,city])=>`
+      <div class="city-card" id="city-card-${id}">
+        <b>${city.name}</b><small id="city-owner-${id}"></small>
+        <progress id="city-wall-${id}" max="${city.wall}" aria-label="${city.name}城牆"></progress>
+        <small id="city-detail-${id}"></small>
+        <small class="city-aid">${id==="gongan"?"補給 · ":""}${city.aid}路線</small>
+        <button type="button" data-action="city-duty" data-id="${id}">駐軍</button>
+      </div>`).join("")}</div>
+    <div id="city-resolution" class="city-resolution" hidden>
+      <p id="city-resolution-time"></p><button type="button" data-action="resolve-cities">結算守渡</button>
+    </div>
+  </section>`;
+}
+function paintCityMarkers(battle){
+  for(const marker of $("map").querySelectorAll(".town-map")){
+    const status=battle?.cities[marker.dataset.place];
+    marker.dataset.owner=status?.owner||"";
+    marker.title=status?`${status.owner==="ally"?"我軍":"敵軍"}控制 · 城牆 ${Math.ceil(status.wall)}`:"";
+  }
+}
+function renderCityBattle(battle,selection){
+  paintCityMarkers(battle);
+  for(const [id,status] of Object.entries(battle.cities)){
+    const ally=status.owner==="ally", card=$("city-card-"+id);
+    card.dataset.owner=status.owner;
+    setText("city-owner-"+id,ally?"我軍控制":"敵軍控制");
+    $("city-wall-"+id).value=status.wall;
+    setText("city-detail-"+id,`牆 ${Math.ceil(status.wall)} / ${CITIES[id].wall}`+
+      (ally?` · 駐 ${status.garrison} 隊`:status.pressure?` · 攻 ${status.pressure} 隊`:""));
+    card.classList.toggle("under-attack",status.pressure>0);
+    const button=card.querySelector("button"), action=ally?"駐軍":"攻城";
+    if(button.textContent!==action)button.textContent=action;
+    button.setAttribute("aria-label",`${action} ${CITIES[id].name}`);
+    button.disabled=!selection.length||(queueMode&&selection.length!==1);
+  }
+  const ready=resolutionReady(battle);
+  $("city-resolution").hidden=!ready;
+  if(ready)setText("city-resolution-time",`渡口主攻已退，可繼續爭奪城池。將在 ${Math.max(0,Math.ceil(CITY_OPERATION_END-battle.time))} 秒後結算。`);
+}
+function orderCityDuty(id){
+  const battle=state.battle, city=CITIES[id];
+  const kind=battle.cities[id].owner==="ally"?"garrison":"siege";
+  if(queueMode){
+    if(queueFieldOrder(selectedFighter()?.id,kind,{cityId:id,place:city.name})){
+      skillAim=null;
+      soloAim=null;
+    }
+  }else{
+    const count=issueCityOrder(battle,selectedUnits,id,kind,formationChoice());
+    mapFeedback=count?`已令 ${count} 支部隊前往${city.name}${QUEUE_ACTIONS[kind]}。${isPaused?"繼續戰鬥後執行。":""}`:
+      "整隊無法在這座城旁展開，可切換縱隊或分開下令。";
+  }
+  updateBattleView();
+}
+function cityOutcome(battle){
+  return `<div class="city-outcome" aria-label="戰後城池控制權">${Object.entries(battle.cities).map(([id,status])=>
+    `<span data-owner="${status.owner}">${CITIES[id].name} · ${status.owner==="ally"?"我軍":"敵軍"}</span>`).join("")}</div>`;
+}
 function renderRecovery(selected){
-  $("command").innerHTML=head(selected.name+" · "+selected.character,"渡口守住了","敵軍撤退，南岸道路已經打通。決定如何安置百姓與恢復渡口。")+
-  `<div class="actions">${RECOVERY.map(item=>actionButton(item,"recover",{disabled:!canPay(state,item.cost),tag:canPay(state,item.cost)?"":"資源不足"})).join("")}</div>`;
+  $("command").innerHTML=head(selected.name+" · "+selected.character,"渡口守住了","渡口已保住。決定如何安置百姓與恢復渡口。")+cityOutcome(state.battle)+
+  `<div class="actions">${recoveryOptions(state).map(item=>actionButton(item,"recover",{disabled:!canPay(state,item.cost),tag:canPay(state,item.cost)?"":"資源不足"})).join("")}</div>`;
 }
 function renderEnding(selected){
   const won=state.result==="won";
   const honors={general:"江陵軍中傳頌你守渡有功，將士願隨你再守一城。",adviser:"江東使者將你的軍報帶回東岸，主君也記下你的功勞。",lord:"江陵守軍與南岸鄉里推舉你主持戰後重建。",roman:"江陵守軍把你築的盾壘留作永久渡口工事。",persian:"渡口復航後，你的商隊率先運入重建所需的糧物。"};
-  $("command").innerHTML=head(selected.name+" · "+selected.character,won?"渡口安定":"渡口失守",won?state.ending:"敵軍突破防線，撤離的百姓與守軍在江陵暫時安頓。")+
-  `<div class="ending"><strong class="${won?"":"danger"}">${won?"戰役勝利":"戰役落敗"}</strong><br>剩餘守軍 ${state.troops} 隊 · 軍糧 ${state.grain} · 防線 ${state.wall}<br>${won?honors[state.role]:"江陵尚在，倖存者帶回了渡口失守的消息。"} </div>`+primary("再玩一局","again");
+  $("command").innerHTML=head(selected.name+" · "+selected.character,won?"渡口安定":"渡口失守",won?state.ending:"敵軍突破防線，撤離的百姓與守軍沿南岸退走。")+
+  cityOutcome(state.battle)+`<div class="ending"><strong class="${won?"":"danger"}">${won?"戰役勝利":"戰役落敗"}</strong><br>剩餘守軍 ${state.troops} 隊 · 軍糧 ${state.grain} · 防線 ${state.wall}<br>${won?honors[state.role]:"江陵尚在，倖存者帶回了渡口失守的消息。"} </div>`+primary("再玩一局","again");
 }
 function restart(){
   stopBattleClock();state=null;place=null;role="general";
