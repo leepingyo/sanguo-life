@@ -164,6 +164,13 @@ button.battle-unit.hostile{cursor:crosshair}
 .queue-preview small{font-size:.75rem;color:#536151}
 .queue-edits{display:flex;gap:2px;flex:none}
 .queue-edits button{min-width:28px;min-height:28px;padding:3px}
+.queue-batch{padding:5px;background:#e9e5cd;border:1px solid #cfc6a6;border-radius:7px}
+.queue-batch.live-batch{background:#e4ecd5;border-color:#aec39c}
+.queue-batch-head,.queue-batch-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.queue-batch-head{justify-content:space-between}
+.queue-batch-head b,.queue-batch>b{font-size:.8125rem;color:#385644}
+.queue-batch-controls button{min-height:28px}
+.queue-batch ol{display:grid;gap:4px;list-style:none;padding:0;margin:4px 0 0}
 .command-queue .queue-show-all{margin-top:6px}
 .queue-route{z-index:3}
 .queue-route polyline{stroke:#c5fff0;stroke-width:.48;stroke-dasharray:.65 .45}
@@ -227,7 +234,7 @@ button.battle-unit.hostile{cursor:crosshair}
       <li>選擇身分。每個身分都有專屬的籌糧、請援與守渡指令。</li>
       <li>籌糧與江東請援各最多兩道命令。江東信任達 60，可在第二波得到 4 隊援軍。達 35，可在第三波得到 2 隊。其後可與鮮卑、百越、羅馬和波斯分別締約。</li>
       <li>開戰時先暫停。拖曳框選，或按住 Shift 點選可增減部隊。觸控先點「框選」。用「儲存編隊」綁定編號，再按編號喚回。</li>
-      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>暫停後開啟「加入佇列」，每次單選一支部隊下令。清單可預覽路線、調整先後或取消，恢復後一項完成才執行下一項。</li>
+      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>暫停後開啟「加入佇列」並單選部隊下令。用「與上一批同步」合併相鄰批次。同批同步開始，全部完成才到下一批。點命令可預覽路線，箭頭可重排批次，「拆批」可分開命令，也可逐項取消。</li>
     </ol>
     <button class="large">回到戰場</button>
   </form>
@@ -394,7 +401,7 @@ function makeUnit(battle,side,arm,x,y,strength=1,stance=side==="home"||side==="a
 }
 function createBattle(state,aid){
   const deployments=FACTIONS.filter(faction=>pactStance(state.pacts,faction)!=="absent");
-  const battle={time:0,wave:0,units:[],marches:[],commands:{sequence:0,pending:[],active:null},sequence:0,grain:state.grain,silver:state.silver,
+  const battle={time:0,wave:0,units:[],marches:[],commands:{sequence:0,batchSequence:0,pending:[],active:[],activeSize:0},sequence:0,grain:state.grain,silver:state.silver,
     wall:state.wall*16,maxWall:state.wall*16,rations:true,aid,role:state.role,scout:state.scout,
     allySpawned:false,allyLanded:0,raids:new Set(),deployments,pacts:state.pacts,events:[],result:null};
   const slots=[[33,31,"pike",""],[22,35,"bow","北陣"],[34,46,"guard",""],[22,49,"bow","南陣"]];
@@ -974,16 +981,44 @@ function validCommand(battle,entry){
 }
 function addCommand(battle,order){
   if(battle.result||battle.commands.pending.length>=QUEUE_LIMIT||!validCommand(battle,order))return null;
-  const entry={...order,id:++battle.commands.sequence};
+  const entry={...order,id:++battle.commands.sequence,batch:++battle.commands.batchSequence};
   battle.commands.pending.push(entry);
   return entry;
 }
+function commandBatches(entries){
+  const groups=[];
+  for(const entry of entries){
+    if(groups.at(-1)?.[0].batch===entry.batch)groups.at(-1).push(entry);
+    else groups.push([entry]);
+  }
+  return groups;
+}
 function moveCommand(battle,id,direction){
-  const list=battle.commands.pending;
-  const index=list.findIndex(entry=>entry.id===id);
+  const groups=commandBatches(battle.commands.pending);
+  const index=groups.findIndex(group=>group.some(entry=>entry.id===id));
   const to=index+direction;
-  if(index<0||![-1,1].includes(direction)||to<0||to>=list.length)return false;
-  [list[index],list[to]]=[list[to],list[index]];
+  if(index<0||![-1,1].includes(direction)||to<0||to>=groups.length)return false;
+  [groups[index],groups[to]]=[groups[to],groups[index]];
+  battle.commands.pending=groups.flat();
+  return true;
+}
+function canMergeCommandBatches(previous,next){
+  return Boolean(previous&&next)&&!next.some(entry=>previous.some(other=>other.unitId===entry.unitId));
+}
+function mergeCommandBatch(battle,id){
+  const groups=commandBatches(battle.commands.pending);
+  const index=groups.findIndex(group=>group[0].id===id);
+  if(!canMergeCommandBatches(groups[index-1],groups[index]))return false;
+  for(const entry of groups[index])entry.batch=groups[index-1][0].batch;
+  return true;
+}
+function splitCommandBatch(battle,id){
+  const groups=commandBatches(battle.commands.pending);
+  const group=groups.find(entries=>entries.some(entry=>entry.id===id));
+  const index=group?.findIndex(entry=>entry.id===id);
+  if(!index||index<0)return false;
+  const newBatch=++battle.commands.batchSequence;
+  for(const entry of group.slice(index))entry.batch=newBatch;
   return true;
 }
 function abandonCommand(unit){
@@ -996,10 +1031,11 @@ function abandonCommand(unit){
 }
 function cancelCommand(battle,id){
   const {pending,active}=battle.commands;
-  if(active?.id===id){
-    const unit=queueUnit(battle,active.unitId);
+  const running=active.findIndex(entry=>entry.id===id);
+  if(running>=0){
+    const unit=queueUnit(battle,active[running].unitId);
     if(canOrder(unit)&&unit.queueId===id)abandonCommand(unit);
-    battle.commands.active=null;
+    active.splice(running,1);
     return true;
   }
   const index=pending.findIndex(entry=>entry.id===id);
@@ -1028,43 +1064,51 @@ function commandInProgress(battle,entry,unit){
   if(entry.kind==="flank"||entry.kind==="return")return Boolean(unit.solo);
   return unit.mode==="moving";
 }
+function firstCommandBatch(battle){
+  const pending=battle.commands.pending, batch=pending[0]?.batch;
+  return batch===undefined?[]:pending.filter(entry=>entry.batch===batch);
+}
+function batchWaiting(battle,batch){
+  return Math.max(0,...batch.filter(entry=>validCommand(battle,entry)).map(entry=>commandWaiting(battle,entry)));
+}
+function keepRunningCommand(battle,entry){
+  const unit=queueUnit(battle,entry.unitId);
+  if(!canOrder(unit)||unit.queueId!==entry.id)return false;
+  if(!commandInProgress(battle,entry,unit)){unit.queueId=null;return false;}
+  if(battle.time<entry.deadline)return true;
+  abandonCommand(unit);
+  battle.events.push(`佇列命令「${QUEUE_ACTIONS[entry.kind]}」逾時，部隊已停止執行。`);
+  return false;
+}
 function tickCommandQueue(battle){
   const commands=battle.commands;
-  const active=commands.active;
-  if(active){
-    const unit=queueUnit(battle,active.unitId);
-    if(canOrder(unit)&&unit.queueId===active.id){
-      if(commandInProgress(battle,active,unit)){
-        if(battle.time<active.deadline)return;
-        abandonCommand(unit);
-        battle.events.push(`佇列命令「${QUEUE_ACTIONS[active.kind]}」逾時，部隊已停止執行。`);
-      }else unit.queueId=null;
+  commands.active=commands.active.filter(entry=>keepRunningCommand(battle,entry));
+  if(commands.active.length)return;
+  const batch=firstCommandBatch(battle);
+  if(!batch.length||batchWaiting(battle,batch))return;
+  commands.pending.splice(0,batch.length);
+  for(const entry of batch){
+    const kind=QUEUE_ACTIONS[entry.kind];
+    if(!validCommand(battle,entry)){
+      battle.events.push(`略過佇列命令「${kind}」。部隊、目標或原陣位已不可用。`);
+      continue;
     }
-    commands.active=null;
+    const unit=queueUnit(battle,entry.unitId);
+    if(!startCommand(battle,entry,unit)){
+      if(entry.kind!=="return")battle.events.push(`略過佇列命令「${kind}」。目前無法執行。`);
+      continue;
+    }
+    unit.queueId=entry.id;
+    commands.active.push({...entry,deadline:battle.time+45,startedAt:battle.time});
+    battle.events.push(`佇列開始執行「${kind}」。`);
   }
-  const entry=commands.pending[0];
-  if(!entry)return;
-  const kind=QUEUE_ACTIONS[entry.kind];
-  if(!validCommand(battle,entry)){
-    commands.pending.shift();
-    battle.events.push(`略過佇列命令「${kind}」。部隊、目標或原陣位已不可用。`);
-    return;
-  }
-  if(commandWaiting(battle,entry))return;
-  commands.pending.shift();
-  const unit=queueUnit(battle,entry.unitId);
-  if(!startCommand(battle,entry,unit)){
-    if(entry.kind!=="return")battle.events.push(`略過佇列命令「${kind}」。目前無法執行。`);
-    return;
-  }
-  unit.queueId=entry.id;
-  commands.active={...entry,deadline:battle.time+45};
-  battle.events.push(`佇列開始執行「${kind}」。`);
+  commands.activeSize=commands.active.length;
+  if(commands.activeSize>1)battle.events.push(`同步批次已啟動，共 ${commands.activeSize} 項命令。`);
 }
 function commandPreviews(battle){
   const {active,pending}=battle.commands;
   const endpoints=new Map();
-  return (active?[active,...pending]:pending).map(entry=>{
+  return [...active,...pending].map(entry=>{
     const unit=queueUnit(battle,entry.unitId);
     if(!canOrder(unit))return {entry,points:[]};
     const start=endpoints.get(unit.id)||{x:unit.x,y:unit.y};
@@ -1078,7 +1122,7 @@ function commandPreviews(battle){
       case "skill":path=target?.hp>0?[{x:target.x,y:target.y}]:[];break;
       default:path=landPath(start,entry.point);
     }
-    if(entry===active){
+    if(active.includes(entry)){
       const actual=marchPath(unit);
       if(actual.length)path=actual;
     }
@@ -1842,7 +1886,7 @@ function commandQueuePanel(){
     <div class="queue-head"><h3 id="queue-title">命令佇列</h3><button id="queue-toggle" type="button" data-action="queue-toggle" aria-pressed="false">加入佇列</button></div>
     <p id="queue-hint"></p>
     <p id="queue-current" aria-live="polite" hidden></p>
-    <ol id="queue-list" aria-label="命令執行順序"></ol>
+    <ol id="queue-list" aria-label="命令批次與執行順序"></ol>
     <button type="button" class="queue-show-all" id="queue-show-all" data-action="queue-all" hidden>顯示全部路線</button>
   </section>`;
 }
@@ -1857,37 +1901,55 @@ function queueFieldOrder(unitId,kind,extra={}){
   return true;
 }
 function renderCommandQueue(battle){
-  const {active,pending}=battle.commands;
-  const current=active?[active,...pending]:pending;
+  const {active,activeSize,pending}=battle.commands;
+  const running=active.length>0;
+  const current=[...active,...pending];
   if(queuePreviewId&&!current.some(entry=>entry.id===queuePreviewId))queuePreviewId=null;
   const toggle=$("queue-toggle");
   toggle.setAttribute("aria-pressed",String(queueMode));
   toggle.disabled=!isPaused;
   setText("queue-hint",queueMode?"已開啟。單選一支部隊再下令，命令會加入清單。":
-    isPaused?"開啟「加入佇列」即可以清單順序排令。":"暫停後可新增、調整或取消個別命令。");
-  const first=pending[0], cooldown=!active&&commandWaiting(battle,first);
-  $("queue-current").hidden=!active&&!cooldown;
-  if(active||cooldown)setText("queue-current",active?`執行中 · ${QUEUE_ACTIONS[active.kind]}`:`等待技能冷卻 · ${cooldown} 秒`);
+    isPaused?"可合併相鄰批次。同批同步開始，全部完成才接續下一批。":"暫停後可新增、合併、重排或取消命令。");
+  const cooldown=!running&&batchWaiting(battle,firstCommandBatch(battle));
+  $("queue-current").hidden=!running&&!cooldown;
+  if(running||cooldown){
+    const live=activeSize>1?(active.length===activeSize?`同步 ${activeSize} 項`:`同步批次尚餘 ${active.length}/${activeSize} 項`):QUEUE_ACTIONS[active[0]?.kind];
+    setText("queue-current",running?`執行中 · ${live}`:`本批等待技能冷卻 · ${cooldown} 秒`);
+  }
   const list=$("queue-list");
-  const signature=[active?.id,queuePreviewId,isPaused,...pending.map(entry=>entry.id)].join("/");
+  const signature=[active.map(entry=>entry.id).join(","),queuePreviewId,isPaused,...pending.map(entry=>entry.id+":"+entry.batch)].join("/");
   if(list.dataset.signature!==signature){
     list.dataset.signature=signature;
-    list.innerHTML=current.map((entry,index)=>{
+    let ordinal=0;
+    const renderRow=(entry,inProgress,canSplit)=>{
       const unit=queueUnit(battle,entry.unitId), target=queuedTarget(battle,entry);
-      const inProgress=entry===active, position=pending.indexOf(entry);
       const action=entry.kind==="skill"?UNIT_SKILLS[unit?.arm]?.name||"技能":QUEUE_ACTIONS[entry.kind];
       const targetName=target?ARMS[target.arm].name:entry.place||"";
-      const label=`第 ${index+1} 項 ${action}`;
+      const number=++ordinal;
+      const label=`第 ${number} 項 ${action}`;
       return `<li class="queue-row ${inProgress?"queue-active":""}">
         <button type="button" class="queue-preview" data-action="queue-preview" data-id="${entry.id}" aria-pressed="${entry.id===queuePreviewId}" aria-label="${label} 路線">
-          <b>${index+1} · ${action}${targetName?` · ${targetName}`:""}</b><small>${unit?squadLabel(unit):"部隊已離場"}</small>
+          <b>${number} · ${action}${targetName?` · ${targetName}`:""}</b><small>${unit?squadLabel(unit):"部隊已離場"}</small>
         </button>
         <div class="queue-edits">
-          <button type="button" data-action="queue-up" data-id="${entry.id}" aria-label="${label} 前移" title="前移" ${!isPaused||inProgress||position===0?"disabled":""}>↑</button>
-          <button type="button" data-action="queue-down" data-id="${entry.id}" aria-label="${label} 後移" title="後移" ${!isPaused||inProgress||position===pending.length-1?"disabled":""}>↓</button>
+          ${canSplit?`<button type="button" data-action="queue-split" data-id="${entry.id}" aria-label="${label} 從此拆批" ${isPaused?"":"disabled"}>拆批</button>`:""}
           <button type="button" data-action="queue-cancel" data-id="${entry.id}" aria-label="取消${label}" title="取消" ${!isPaused?"disabled":""}>×</button>
         </div>
       </li>`;
+    };
+    const batches=commandBatches(pending);
+    const liveRows=running?`<li class="queue-batch live-batch"><b>執行中的批次</b><ol>${active.map(entry=>renderRow(entry,true,false)).join("")}</ol></li>`:"";
+    list.innerHTML=liveRows+batches.map((group,index)=>{
+      const label=`待執行第 ${index+1} 批`, first=group[0].id;
+      const mergeable=canMergeCommandBatches(batches[index-1],group);
+      const mergeHelp=mergeable?"同批命令同步開始":"同一支部隊每批只能執行一道命令";
+      const controls=`<div class="queue-batch-controls">
+        ${index?`<button type="button" data-action="queue-merge" data-id="${first}" aria-label="${label} 與上一批同步" title="${mergeHelp}" ${isPaused&&mergeable?"":"disabled"}>與上一批同步</button>`:""}
+        <button type="button" data-action="queue-up" data-id="${first}" aria-label="${label} 前移" title="整批前移" ${!isPaused||!index?"disabled":""}>↑</button>
+        <button type="button" data-action="queue-down" data-id="${first}" aria-label="${label} 後移" title="整批後移" ${!isPaused||index===batches.length-1?"disabled":""}>↓</button>
+      </div>`;
+      return `<li class="queue-batch"><div class="queue-batch-head"><b>${label}${group.length>1?` · 同步 ${group.length} 項`:""}</b>${controls}</div>
+        <ol>${group.map((entry,slot)=>renderRow(entry,false,slot>0)).join("")}</ol></li>`;
     }).join("");
   }
   $("queue-show-all").hidden=!queuePreviewId;
@@ -1898,7 +1960,7 @@ function renderCommandQueue(battle){
     if(!points.length||(queuePreviewId&&entry.id!==queuePreviewId))return "";
     const destination=points.at(-1);
     const line=points.map(point=>`${point.x},${point.y}`).join(" ");
-    return `<g class="${entry===active?"running":""}"><polyline points="${line}"/><circle cx="${destination.x}" cy="${destination.y}" r="1.52"/><text x="${destination.x}" y="${destination.y}">${index+1}</text></g>`;
+    return `<g class="${active.includes(entry)?"running":""}"><polyline points="${line}"/><circle cx="${destination.x}" cy="${destination.y}" r="1.52"/><text x="${destination.x}" y="${destination.y}">${index+1}</text></g>`;
   }).join("");
 }
 function queueBattleAction(action,id){
@@ -1914,8 +1976,12 @@ function queueBattleAction(action,id){
     mapFeedback=queuePreviewId?"路線依目前地形、目標位置與原陣位預估。":"顯示佇列的全部路線。";
   }else if(isPaused&&action==="queue-cancel"){
     if(cancelCommand(state.battle,numeric))mapFeedback="已取消這項命令。";
+  }else if(isPaused&&action==="queue-merge"){
+    if(mergeCommandBatch(state.battle,numeric))mapFeedback="已合併為同一批次，會同步開始。";
+  }else if(isPaused&&action==="queue-split"){
+    if(splitCommandBatch(state.battle,numeric))mapFeedback="已從這項命令拆出下一批。";
   }else if(isPaused&&(action==="queue-up"||action==="queue-down")){
-    if(moveCommand(state.battle,numeric,action==="queue-up"?-1:1))mapFeedback="已調整命令順序。";
+    if(moveCommand(state.battle,numeric,action==="queue-up"?-1:1))mapFeedback="已調整批次順序。";
   }
   updateBattleView();
 }
