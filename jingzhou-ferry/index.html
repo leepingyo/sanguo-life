@@ -312,7 +312,7 @@ button.battle-unit.hostile{cursor:crosshair}
       <li>選擇身分。每個身分都有專屬的籌糧、請援與守渡指令。</li>
       <li>籌糧與江東請援各最多兩道命令。江東信任達 60，可在第二波得到 4 隊援軍。達 35，可在第三波得到 2 隊。其後可與鮮卑、百越、羅馬和波斯分別締約。</li>
       <li>開戰時先暫停。拖曳框選，或按住 Shift 點選可增減部隊。手機可雙指縮放，放大後單指拖曳。要框選時，先點「框選」再拖曳。用「儲存編隊」綁定編號，再按編號喚回。</li>
-      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>在城池戰況點「駐軍」守城，敵佔城池則可下令「攻城」。公安供糧並掌江東水路，江陵與夷陵分別關係羅馬與波斯來援。</li><li>擊退第一波後，可在戰況旁選「鑿斷渡口」。北軍派工兵修橋時，暫停並選守軍，再點「集火工兵」或在地圖上指定工兵。擊退工兵可維持封鎖，修成則北軍可再過橋。</li><li>北軍修好棧橋後，可暫停並選「派工兵再斷橋」。荊州工兵恢復戰鬥後出發，抵達橋頭才開始施工。遇襲會暫停施工，工兵被擊退則任務失敗。每場可出動一隊。</li><li>暫停後開啟「加入佇列」並單選部隊下令。用「與上一批同步」合併相鄰批次。同批同步開始，全部完成才到下一批。點命令可預覽路線，箭頭可重排批次，「拆批」可分開命令，也可逐項取消。</li>
+      <li>選「移動」或「布防」後點陸地，選「集火」後點敵軍。江東援軍登岸後，或陸路盟軍到達集合點後，皆可和守軍混編。</li><li>選取整隊後可切換盾槍陣、騎兵展翼或縱隊。各隊先集合，再保持站位行進或布防。</li><li>從編隊中單選一支有陣位的部隊，可在暫停時排定出擊、繞翼、技能或歸隊。單兵任務結束後會追上原隊，回到保留的陣位。</li><li>在城池戰況點「駐軍」守城，敵佔城池則可下令「攻城」。公安供糧並掌江東水路，江陵與夷陵分別關係羅馬與波斯來援。</li><li>擊退第一波後，可在戰況旁選「鑿斷渡口」。北軍派工兵修橋時，暫停並選守軍，再點「集火工兵」或在地圖上指定工兵。擊退工兵可維持封鎖，修成則北軍可再過橋。</li><li>北軍修好棧橋後，暫停並選「派工兵再斷橋」，再選守軍點「加入護送」。護衛會和工兵在同一同步批次出發，沿途攔截敵軍，完工或工兵被擊退後自動歸隊。每場可出動一隊工兵。</li><li>暫停後開啟「加入佇列」並單選部隊下令。用「與上一批同步」合併相鄰批次。同批同步開始，全部完成才到下一批。點命令可預覽路線，箭頭可重排批次，「拆批」可分開命令，也可逐項取消。</li>
     </ol>
     <button class="large">回到戰場</button>
   </form>
@@ -770,11 +770,12 @@ function tickFerryRepair(battle,elapsed){
 function toggleFerryDemolitionOrder(battle){
   if(battle.result)return false;
   if(battle.ferryDemolition?.status==="queued"){
-    battle.ferryDemolition=null;
-    return true;
+    return cancelCommand(battle,battle.ferryDemolition.orderId);
   }
   if(battle.ferryRepair?.status!=="done"||battle.ferryDemolition)return false;
-  battle.ferryDemolition={status:"queued",unitId:null,work:0};
+  const order=addCommand(battle,{kind:"demolition"});
+  if(!order)return false;
+  battle.ferryDemolition={status:"queued",orderId:order.id,unitId:null,work:0};
   return true;
 }
 function ferrySappers(battle){
@@ -782,13 +783,20 @@ function ferrySappers(battle){
 }
 function dispatchFerrySappers(battle){
   const job=battle.ferryDemolition;
-  if(job?.status!=="queued")return;
+  if(job?.status!=="queued")return false;
   const crew=makeUnit(battle,"home","sapper",POSTS.ferry.x,POSTS.ferry.y);
   crew.mode="engineering";
   crew.path=BRIDGE_DEMOLITION_ROUTE.slice();
   job.unitId=crew.id;
   job.status="moving";
   battle.events.push("荊州工兵從渡口出發，前往棧橋橋頭。");
+  return true;
+}
+function stopFerryDemolition(battle){
+  const job=battle.ferryDemolition;
+  const crew=ferrySappers(battle);
+  if(crew)battle.units=battle.units.filter(unit=>unit!==crew);
+  job.status="cancelled";
 }
 function sapperWorkInterrupted(battle,crew){
   return crew.hold>battle.time||crew.workBlockedUntil>battle.time;
@@ -804,6 +812,7 @@ function tickFerryDemolition(battle,elapsed){
   }
   if(job.status==="moving"){
     if(crew.hold>battle.time)return;
+    if(battle.units.some(unit=>unit.hp>0&&unit.solo?.kind==="escort"&&distance(unit,crew)>6.5))return;
     nextWaypoint(crew,crew.path[0],elapsed,crew.slow>battle.time?.65:1);
     if(!crew.path.length){
       job.status="working";
@@ -885,7 +894,6 @@ function tickBattle(battle,elapsed){
   battle.time+=elapsed;
   executeFerryCut(battle);
   dispatchFerryEngineers(battle);
-  dispatchFerrySappers(battle);
   if(battle.wave<WAVES.length&&battle.time+0.0001>=WAVES[battle.wave].at)launchWave(battle);
   launchJiangdong(battle);
   launchRaids(battle);
@@ -933,6 +941,11 @@ function tickBattle(battle,elapsed){
         const d=distance(unit,rival);
         if(d<gap){gap=d;target=rival;}
       }
+    }
+    if(hostile&&target?.arm==="sapper"){
+      const crew=target;
+      target=living.find(guard=>guard.hp>0&&guard.solo?.kind==="escort"&&guard.hold<=battle.time&&
+        distance(guard,crew)<=5&&distance(guard,unit)<=arm.reach+.01)||crew;
     }
     const attacksWall=hostile&&!unit.cityTarget&&!target&&distance(unit,POSTS.ferry)<=Math.min(arm.reach,4.7);
     if((target||attacksWall)&&unit.cooldown<=battle.time){
@@ -1169,9 +1182,52 @@ function issueFlank(battle,id,destination){
   unit.path=path;
   return true;
 }
+function startFerryEscort(battle,unit){
+  if(!canOrder(unit)||!ferrySappers(battle))return false;
+  unit.solo={kind:"escort",home:{x:unit.x,y:unit.y}};
+  unit.march=null;
+  unit.cityOrder=null;
+  unit.pendingSkill=null;
+  unit.focus=null;
+  unit.path=[];
+  unit.mode="guard";
+  breakStance(unit);
+  return true;
+}
+function endFerryEscort(unit){
+  if(beginReturn(unit))return;
+  unit.path=landPath(unit,unit.solo.home);
+  unit.solo=null;
+  unit.focus=null;
+  unit.orderMode="guard";
+  unit.mode=unit.path.length?"moving":"guard";
+}
+function tickFerryEscort(battle,unit,elapsed,pace){
+  const crew=ferrySappers(battle);
+  if(!crew){endFerryEscort(unit);return true;}
+  const arm=ARMS[unit.arm];
+  const threat=battle.units.find(enemy=>enemy.hp>0&&isHostile(enemy)&&(!enemy.boat||unit.arm==="bow")&&
+    distance(enemy,crew)<=ARMS[enemy.arm].reach+2&&distance(unit,crew)<=7);
+  if(threat&&distance(unit,threat)<=arm.reach+.01){
+    unit.focus=threat.id;
+    return false;
+  }
+  unit.focus=null;
+  const offset=arm.kind==="bow"?-2.5:2.5;
+  const screen={x:Math.min(BRIDGE_LAND_LIMIT,crew.x+offset),y:crew.y};
+  const intercept=threat&&focusPosition(unit,threat,arm.reach);
+  const destination=intercept&&distance(intercept,crew)<=5?intercept:groundPoint(screen)?screen:crew;
+  if(distance(unit,destination)<.65)return false;
+  const next=landPath(unit,destination)[0];
+  unit.path=[next];
+  nextWaypoint(unit,next,elapsed,pace);
+  unit.path=[];
+  return true;
+}
 function tickSoloOrder(battle,unit,elapsed,pace){
   const order=unit.solo;
   if(!order)return false;
+  if(order.kind==="escort")return tickFerryEscort(battle,unit,elapsed,pace);
   if(order.kind==="attack"&&(battle.time>=order.until||!battle.units.some(target=>target.id===unit.focus&&target.hp>0))){
     beginReturn(unit);
   }
@@ -1324,18 +1380,22 @@ function resolutionReady(battle){
   return battle.wave===WAVES.length&&battle.cityRaids.size===CITY_RAIDS.length&&
     battle.ferryRepair?.status!=="waiting"&&
     !["queued","moving","working"].includes(battle.ferryDemolition?.status)&&
+    !battle.commands.active.some(entry=>entry.kind==="escort")&&
     battle.deployments.every(raid=>battle.raids.has(raid.side)||blockedAidRoute(battle,raid.side))&&
     !(battle.aid.size&&!battle.allySpawned&&!blockedAidRoute(battle,"jiangdong"))&&
     !battle.units.some(unit=>unit.hp>0&&(unit.joining||(unit.side==="ally"&&unit.boat)||(isHostile(unit)&&!unit.cityTarget)));
 }
-const QUEUE_ACTIONS={move:"移動",guard:"布防",flank:"繞翼",attack:"出擊",skill:"技能",return:"歸隊",garrison:"駐軍",siege:"攻城"};
+const QUEUE_ACTIONS={move:"移動",guard:"布防",flank:"繞翼",attack:"出擊",skill:"技能",return:"歸隊",garrison:"駐軍",siege:"攻城",demolition:"再次斷橋",escort:"護送工兵"};
 const QUEUE_LIMIT=20;
 
 function queueUnit(battle,id){return battle.units.find(unit=>unit.id===id);}
 function queuedTarget(battle,entry){return queueUnit(battle,entry.targetId);}
 function validCommand(battle,entry){
+  const job=battle.ferryDemolition;
+  if(entry.kind==="demolition")return battle.ferryRepair?.status==="done"&&(!job||job.status==="queued"&&job.orderId===entry.id);
   const unit=queueUnit(battle,entry.unitId);
   if(!canOrder(unit))return false;
+  if(entry.kind==="escort")return job?.orderId===entry.demolitionId&&["queued","moving","working"].includes(job.status);
   if(entry.kind==="garrison"||entry.kind==="siege")return cityCommandAllowed(battle,entry.cityId,entry.kind);
   if(entry.kind==="skill"){
     const skill=unitSkill(unit);
@@ -1362,6 +1422,17 @@ function commandBatches(entries){
   }
   return groups;
 }
+function addFerryEscorts(battle,ids){
+  const pending=battle.commands.pending;
+  const demolition=pending.find(entry=>entry.kind==="demolition");
+  if(battle.result||!demolition)return 0;
+  const batch=pending.filter(entry=>entry.batch===demolition.batch);
+  const units=battle.units.filter(unit=>ids.has(unit.id)&&canOrder(unit)&&!batch.some(entry=>entry.unitId===unit.id));
+  if(pending.length+units.length>QUEUE_LIMIT)return 0;
+  const entries=units.map(unit=>({kind:"escort",unitId:unit.id,demolitionId:demolition.id,id:++battle.commands.sequence,batch:demolition.batch}));
+  pending.splice(pending.indexOf(batch.at(-1))+1,0,...entries);
+  return entries.length;
+}
 function moveCommand(battle,id,direction){
   const groups=commandBatches(battle.commands.pending);
   const index=groups.findIndex(group=>group.some(entry=>entry.id===id));
@@ -1381,11 +1452,13 @@ function mergeCommandBatch(battle,id){
   for(const entry of groups[index])entry.batch=groups[index-1][0].batch;
   return true;
 }
+function canSplitCommandBatch(group,index){
+  return index>0&&!group.slice(index).some(entry=>entry.kind==="escort"&&group.slice(0,index).some(order=>order.id===entry.demolitionId));
+}
 function splitCommandBatch(battle,id){
-  const groups=commandBatches(battle.commands.pending);
-  const group=groups.find(entries=>entries.some(entry=>entry.id===id));
+  const group=commandBatches(battle.commands.pending).find(entries=>entries.some(entry=>entry.id===id));
   const index=group?.findIndex(entry=>entry.id===id);
-  if(!index||index<0)return false;
+  if(!canSplitCommandBatch(group,index))return false;
   const newBatch=++battle.commands.batchSequence;
   for(const entry of group.slice(index))entry.batch=newBatch;
   return true;
@@ -1393,6 +1466,7 @@ function splitCommandBatch(battle,id){
 function abandonCommand(unit){
   unit.queueId=null;
   unit.cityOrder=null;
+  if(unit.solo?.kind==="escort"){endFerryEscort(unit);return;}
   if(beginReturn(unit))return;
   unit.focus=null;
   unit.pendingSkill=null;
@@ -1403,14 +1477,19 @@ function cancelCommand(battle,id){
   const {pending,active}=battle.commands;
   const running=active.findIndex(entry=>entry.id===id);
   if(running>=0){
-    const unit=queueUnit(battle,active[running].unitId);
+    const entry=active[running], unit=queueUnit(battle,entry.unitId);
+    if(entry.kind==="demolition"&&["moving","working"].includes(battle.ferryDemolition.status))stopFerryDemolition(battle);
     if(canOrder(unit)&&unit.queueId===id)abandonCommand(unit);
     active.splice(running,1);
     return true;
   }
   const index=pending.findIndex(entry=>entry.id===id);
   if(index<0)return false;
-  pending.splice(index,1);
+  const [entry]=pending.splice(index,1);
+  if(entry.kind==="demolition"){
+    battle.ferryDemolition=null;
+    battle.commands.pending=pending.filter(other=>other.demolitionId!==id);
+  }
   return true;
 }
 function commandWaiting(battle,entry){
@@ -1419,6 +1498,8 @@ function commandWaiting(battle,entry){
     Math.ceil(unit.skillReady-battle.time):0;
 }
 function startCommand(battle,entry,unit){
+  if(entry.kind==="demolition")return dispatchFerrySappers(battle);
+  if(entry.kind==="escort")return startFerryEscort(battle,unit);
   if(entry.kind==="garrison"||entry.kind==="siege")return issueCityOrder(battle,new Set([unit.id]),entry.cityId,entry.kind)>0;
   if(entry.kind==="return")return issueReturn(battle,unit.id);
   if(entry.kind==="skill")return issueUnitSkill(battle,unit.id,entry.targetId);
@@ -1427,6 +1508,7 @@ function startCommand(battle,entry,unit){
   return issueOrder(battle,unit.id,entry.kind,entry.point.x,entry.point.y);
 }
 function commandInProgress(battle,entry,unit){
+  if(entry.kind==="escort")return Boolean(unit.solo)||unit.mode==="moving";
   if(entry.kind==="garrison"||entry.kind==="siege"){
     return cityCommandAllowed(battle,entry.cityId,entry.kind)&&Boolean(unit.cityOrder)&&
       (entry.kind==="siege"||unit.mode==="moving"||Boolean(unit.march));
@@ -1447,9 +1529,17 @@ function batchWaiting(battle,batch){
   return Math.max(0,...batch.filter(entry=>validCommand(battle,entry)).map(entry=>commandWaiting(battle,entry)));
 }
 function keepRunningCommand(battle,entry){
+  if(entry.kind==="demolition"){
+    if(!["moving","working"].includes(battle.ferryDemolition?.status))return false;
+    if(battle.time<entry.deadline)return true;
+    stopFerryDemolition(battle);
+    battle.events.push("再次斷橋命令逾時，荊州工兵撤離。");
+    return false;
+  }
   const unit=queueUnit(battle,entry.unitId);
   if(!canOrder(unit)||unit.queueId!==entry.id)return false;
   if(!commandInProgress(battle,entry,unit)){unit.queueId=null;return false;}
+  if(entry.kind==="escort")return true;
   if(battle.time<entry.deadline)return true;
   abandonCommand(unit);
   battle.events.push(`佇列命令「${QUEUE_ACTIONS[entry.kind]}」逾時，部隊已停止執行。`);
@@ -1473,7 +1563,7 @@ function tickCommandQueue(battle){
       if(entry.kind!=="return")battle.events.push(`略過佇列命令「${kind}」。目前無法執行。`);
       continue;
     }
-    unit.queueId=entry.id;
+    if(unit)unit.queueId=entry.id;
     commands.active.push({...entry,deadline:battle.time+45,startedAt:battle.time});
     battle.events.push(`佇列開始執行「${kind}」。`);
   }
@@ -1484,13 +1574,23 @@ function commandPreviews(battle){
   const {active,pending}=battle.commands;
   const endpoints=new Map();
   return [...active,...pending].map(entry=>{
+    if(entry.kind==="demolition"){
+      const crew=ferrySappers(battle);
+      return {entry,points:crew?[crew,...crew.path]:[POSTS.ferry,...BRIDGE_DEMOLITION_ROUTE]};
+    }
     const unit=queueUnit(battle,entry.unitId);
     if(!canOrder(unit))return {entry,points:[]};
     const start=endpoints.get(unit.id)||{x:unit.x,y:unit.y};
-    const home=formationHome(unit);
+    const running=active.includes(entry);
+    const home=formationHome(unit)||(entry.kind==="escort"?unit.solo?.home||(running?unit.path.at(-1):start):null);
     const target=queuedTarget(battle,entry);
     let path;
     switch(entry.kind){
+      case "escort":{
+        const crew=running&&ferrySappers(battle);
+        path=crew?[...landPath(start,crew),...crew.path]:[...landPath(start,POSTS.ferry),...BRIDGE_DEMOLITION_ROUTE];
+        break;
+      }
       case "return":path=landPath(start,home);break;
       case "flank":path=planFlank(unit,start,entry.point)||[entry.point];break;
       case "siege":
@@ -1499,13 +1599,13 @@ function commandPreviews(battle){
       case "skill":path=target?.hp>0?[{x:target.x,y:target.y}]:[];break;
       default:path=landPath(start,entry.point);
     }
-    if(active.includes(entry)){
+    if(running){
       const actual=marchPath(unit);
       if(actual.length)path=actual;
     }
-    const rejoins=home&&["skill","attack","flank"].includes(entry.kind);
+    const rejoins=home&&["skill","attack","flank","escort"].includes(entry.kind);
     const last=path.at(-1)||start;
-    if(rejoins)path=[...path,...(groundPoint(last)?landPath(last,home):[home])];
+    if(rejoins&&distance(last,home)>.001)path=[...path,...(groundPoint(last)?landPath(last,home):[home])];
     endpoints.set(unit.id,path.at(-1)||start);
     return {entry,points:[start,...path]};
   });
@@ -1870,6 +1970,7 @@ function renderBattle(selected){
     <section class="ferry-demolition-panel" id="ferry-demolition-panel" aria-label="荊州工兵" hidden>
       <div class="ferry-cut-action">
         <button type="button" id="ferry-sapper-order" data-action="ferry-demolition" aria-describedby="ferry-demolition-status">派工兵再斷橋</button>
+        <button type="button" id="ferry-escort-order" data-action="ferry-escort" hidden>加入護送</button>
         <span id="ferry-demolition-status" aria-live="polite"></span>
       </div>
       <progress id="ferry-demolition-progress" max="100" aria-label="再次鑿橋進度" hidden></progress>
@@ -1985,8 +2086,8 @@ function renderUnitControls(selection,battle){
   $("solo-controls").hidden=!unit?.assignment;
   if(unit?.assignment){
     const kind=unit.solo?.kind;
-    const label={attack:"出擊中",flank:"繞翼中",skill:"執行技能",return:"歸隊中"}[kind];
-    const pending={attack:"已排定出擊",flank:"已排定繞翼",skill:"技能已排定",return:"已排定歸隊"}[kind];
+    const label={attack:"出擊中",flank:"繞翼中",skill:"執行技能",return:"歸隊中",escort:"護送工兵"}[kind];
+    const pending={attack:"已排定出擊",flank:"已排定繞翼",skill:"技能已排定",return:"已排定歸隊",escort:"正在護送工兵"}[kind];
     const text=label?(isPaused?pending:label)+" · 原陣位保留":
       canReturnToFormation(unit)?"已離陣 · 原陣位保留":unit.march?"跟隨原隊伍":"原陣位";
     setText("solo-status",text);
@@ -2165,22 +2266,25 @@ function renderFerryStatus(battle,selection){
     $("ferry-repair-focus").disabled=!selection.length||(queueMode&&selection.length!==1);
   }
   $("ferry-demolition-panel").hidden=repair?.status!=="done";
-  if(repair?.status==="done")renderFerryDemolition(battle);
+  if(repair?.status==="done")renderFerryDemolition(battle,selection);
 }
-function renderFerryDemolition(battle){
+function renderFerryDemolition(battle,selection){
   const job=battle.ferryDemolition, crew=ferrySappers(battle);
   const working=job?.status==="working";
   const labels={
-    queued:["取消派遣","已排定。恢復戰鬥後出發。"],
+    queued:["取消派遣","已排定。選取守軍可加入同批護送。"],
     moving:["工兵已派出","荊州工兵正前往橋頭。"],
     working:["工兵施工中",crew&&sapperWorkInterrupted(battle,crew)?"工兵遇襲，施工暫停。":"工兵正在鑿橋。"],
     lost:["再次鑿橋失敗","荊州工兵已被擊退。"],
+    cancelled:["再次鑿橋已取消","荊州工兵已撤離。"],
     done:["再次鑿橋完成","荊州工兵已返回渡口。"]
   };
-  const [label,status]=job?labels[job.status]:["派工兵再斷橋","派荊州工兵前往橋頭。可先暫停再下令。"];
+  const [label,status]=job?labels[job.status]:["派工兵再斷橋","暫停後排定工兵前往橋頭。"];
   setText("ferry-sapper-order",label);
   setText("ferry-demolition-status",status);
-  $("ferry-sapper-order").disabled=Boolean(job&&job.status!=="queued");
+  $("ferry-sapper-order").disabled=!isPaused||Boolean(job&&job.status!=="queued");
+  $("ferry-escort-order").hidden=job?.status!=="queued";
+  $("ferry-escort-order").disabled=!isPaused||!selection.length;
   const progress=$("ferry-demolition-progress");
   progress.hidden=!working;
   if(working)progress.value=Math.round(100*job.work/BRIDGE_DEMOLITION_TIME);
@@ -2221,18 +2325,11 @@ function renderPieces(battle){
     const active=unit.skillPulse>battle.time||unit.shieldWall>battle.time||unit.brace>battle.time||unit.ambush>battle.time;
     piece.className=`battle-unit ${unit.side} ${unit.arm} stance-${unit.stance}${hostile?" hostile":""}${targets.has(unit.id)?" focus-target":""}${selectedUnits.has(unit.id)?" chosen":""}${unit.boat?" boat":""}${unit.attack>battle.time?" striking":""}${unit.hit>battle.time?" hit":""}${unit.hold>battle.time?" stunned":""}${unit.mode==="guard"&&interactive?" defending":""}${active?" unit-skill-active":""}`;
     piece.querySelector("b").textContent=unit.boat?"舟":ARMS[unit.arm].mark;
-    piece.querySelector(".unit-effect").textContent=unit.counterHit>battle.time?"克":unit.pendingSkill?"令":active?unitSkill(unit)?.mark||"":unit.solo?.kind==="return"?"歸":"";
+    piece.querySelector(".unit-effect").textContent=unit.counterHit>battle.time?"克":unit.pendingSkill?"令":active?unitSkill(unit)?.mark||"":unit.solo?.kind==="escort"?"護":unit.solo?.kind==="return"?"歸":"";
   }
   for(const [id,piece] of mapPieces)if(!live.has(id)){piece.remove();mapPieces.delete(id);}
   const route=$("unit-route");
   const routes=[];
-  const sapper=ferrySappers(battle);
-  const demolitionPath=battle.ferryDemolition?.status==="queued"?[POSTS.ferry,...BRIDGE_DEMOLITION_ROUTE]:
-    sapper?.path.length?[sapper,...sapper.path]:[];
-  if(demolitionPath.length){
-    const points=demolitionPath.map(point=>`${point.x},${point.y}`).join(" ");
-    routes.push(`<g class="guard-route"><polyline points="${points}"/><circle cx="${BRIDGE_DEMOLITION_SITE.x}" cy="${BRIDGE_DEMOLITION_SITE.y}" r=".8"/></g>`);
-  }
   for(const unit of battle.units){
     if(!selectedUnits.has(unit.id)||!controllable(unit))continue;
     const home=formationHome(unit);
@@ -2478,7 +2575,18 @@ function installTouchMap(){
 }
 function battleCommand(action,id){
   if(action==="ferry-demolition"){
-    if(toggleFerryDemolitionOrder(state.battle))updateBattleView();
+    if(!isPaused)return;
+    if(!toggleFerryDemolitionOrder(state.battle))mapFeedback="命令佇列已滿。請先騰出一個欄位。";
+    else queuePreviewId=null;
+    updateBattleView();
+    return;
+  }
+  if(action==="ferry-escort"){
+    if(!isPaused)return;
+    const added=addFerryEscorts(state.battle,selectedUnits);
+    if(added)queuePreviewId=null;
+    mapFeedback=added?`已將 ${added} 支守軍加入斷橋同步批次。`:"選取尚未在此批次下令的守軍，並確認佇列有足夠空間。";
+    updateBattleView();
     return;
   }
   if(action==="focus-engineers"){
@@ -2631,7 +2739,7 @@ function renderCommandQueue(battle){
       const label=`第 ${number} 項 ${action}`;
       return `<li class="queue-row ${inProgress?"queue-active":""}">
         <button type="button" class="queue-preview" data-action="queue-preview" data-id="${entry.id}" aria-pressed="${entry.id===queuePreviewId}" aria-label="${label} 路線">
-          <b>${number} · ${action}${targetName?` · ${targetName}`:""}</b><small>${unit?squadLabel(unit):"部隊已離場"}</small>
+          <b>${number} · ${action}${targetName?` · ${targetName}`:""}</b><small>${entry.kind==="demolition"?"荊州工兵":unit?squadLabel(unit):"部隊已離場"}</small>
         </button>
         <div class="queue-edits">
           ${canSplit?`<button type="button" data-action="queue-split" data-id="${entry.id}" aria-label="${label} 從此拆批" ${isPaused?"":"disabled"}>拆批</button>`:""}
@@ -2651,7 +2759,7 @@ function renderCommandQueue(battle){
         <button type="button" data-action="queue-down" data-id="${first}" aria-label="${label} 後移" title="整批後移" ${!isPaused||index===batches.length-1?"disabled":""}>↓</button>
       </div>`;
       return `<li class="queue-batch"><div class="queue-batch-head"><b>${label}${group.length>1?` · 同步 ${group.length} 項`:""}</b>${controls}</div>
-        <ol>${group.map((entry,slot)=>renderRow(entry,false,slot>0)).join("")}</ol></li>`;
+        <ol>${group.map((entry,slot)=>renderRow(entry,false,canSplitCommandBatch(group,slot))).join("")}</ol></li>`;
     }).join("");
   }
   $("queue-show-all").hidden=!queuePreviewId;
